@@ -95,7 +95,7 @@ describe('GameMap · mapa propio', () => {
     }
   });
 
-  it('sistema v2: las capas van en orden: campo, Arcos apagados, celdas, rótulos de zona y Arcos vivos', () => {
+  it('sistema v2: las capas van en orden: campo, Arcos apagados, celdas, Arcos vivos y rótulos de zona', () => {
     const items = [...inZone(2, CENTRO), listed(3, { location: VECINA })];
     show(items, { paths: [{ id: 'c1', title: 'Agua lluvia', closed: false, apiceIds: ['a1', 'a2', 'a3'] }], focus: { token: 1, ids: ['a1', 'a2', 'a3'] } });
     const order = [...world().querySelectorAll('svg.game-map__ground, button.game-map__apice')];
@@ -105,8 +105,9 @@ describe('GameMap · mapa propio', () => {
     expect(at('svg.game-map__field')).toBe(0);
     expect(at('svg.game-map__arcs[data-layer="off"]')).toBe(1);
     expect(firstCell).toBeGreaterThan(1);
-    expect(at('svg.game-map__zone-labels')).toBeGreaterThan(lastCell);
-    expect(at('svg.game-map__arcs[data-layer="live"]')).toBeGreaterThan(at('svg.game-map__zone-labels'));
+    expect(at('svg.game-map__arcs[data-layer="live"]')).toBeGreaterThan(lastCell);
+    // Como en el `Mapa` del sistema (paso 8): el halo del rótulo de zona corta el Arco vivo, no al revés (QA de Agy, error 3).
+    expect(at('svg.game-map__zone-labels')).toBeGreaterThan(at('svg.game-map__arcs[data-layer="live"]'));
     for (const selector of ['svg.game-map__field', 'svg.game-map__zone-labels']) {
       expect(world().querySelector(selector)!.getAttribute('aria-hidden')).toBe('true');
     }
@@ -335,6 +336,13 @@ describe('GameMap · zona marcada (sistema v2)', () => {
     show(items, { chosenIds: new Set(['a1']), selectedId: 'a1' });
     fireEvent.pointerEnter(named('Ápice 2, agua, Idea'));
     expect(markedRings()).toHaveLength(0);
+  });
+
+  it('ninguna en «Conectar» antes de marcar el primero (QA de Agy, forma redonda, opinión 3)', () => {
+    show(items, { chosenIds: new Set() });
+    fireEvent.pointerEnter(named('Ápice 2, agua, Idea'));
+    expect(markedRings()).toHaveLength(0);
+    expect(markedLabels()).toEqual([]);
   });
 
   it('al arrastrar, el puntero no marca zonas', () => {
@@ -1201,5 +1209,15 @@ describe('GameMap · hoja de estilos de la forma redonda', () => {
     const label = body(forced, '.game-map__zone-label');
     expect(label).toContain('fill: CanvasText;');
     expect(label).toContain('stroke: Canvas;');
+  });
+
+  it('QA de Agy, forma redonda: los rótulos de zona van sobre los Arcos vivos y la flecha del norte sigue siendo triángulo', () => {
+    const z = (selector: string) => Number(/z-index: (\d+);/.exec(body(css, selector))![1]);
+    expect(z('.game-map__zone-labels')).toBeGreaterThan(z('.game-map__arcs'));
+    expect(z('.game-map__zone-labels')).toBeLessThanOrEqual(z('button.block.game-map__path-label'));
+    const north = body(forced, '.game-map__north::before');
+    expect(north).toContain('forced-color-adjust: none;');
+    expect(north).toContain('border-inline-color: transparent;');
+    expect(north).toContain('border-block-end-color: CanvasText;');
   });
 });

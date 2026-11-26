@@ -102,13 +102,14 @@
 
 /* Las capas (sistema v2): 1, el campo (`game-map__field`), sin z-index y primero en el documento, bajo todo; 2, los Arcos
    apagados (`game-map__arcs--off`), también sin z-index y antes que las celdas: quedan por debajo de los Ápices y del «+N»
-   (celda.md, «El Arco»); 3, las celdas; 4, los rótulos de zona (z-index 1), sobre las celdas y bajo la celda apuntada,
-   enfocada o elegida (z-index 2); 5, los Arcos vivos, el borrador de «Conectar» incluido, y sus discos, por encima de todas
-   las celdas (z-index 3): sus discos de extremo caen dentro de ellas y no deben quedar tapados. Ninguna capa recibe el
-   puntero, así no roba clics; el anillo de foco lo dibuja la propia celda. Los rótulos de Arco (`path-label`, z-index 4)
-   quedan sobre su Arco. */
+   (celda.md, «El Arco»); 3, las celdas; 4, los Arcos vivos, el borrador de «Conectar» incluido, y sus discos, por encima de
+   todas las celdas (z-index 3): sus discos de extremo caen dentro de ellas y no deben quedar tapados; 5, los rótulos de zona
+   (z-index 4), sobre los Arcos vivos como en el `Mapa` del sistema (paso 8, después de los Arcos encendidos): su halo de
+   papel corta el Arco y no al revés (QA de Agy, forma redonda, error 3). Los rótulos de Arco (`path-label`, también z-index
+   4 y después en el documento) quedan encima de todo. Ninguna capa recibe el puntero, así no roba clics; el anillo de foco
+   lo dibuja la propia celda. */
 .game-map__zone-labels {
-  z-index: 1;
+  z-index: 4;
 }
 
 .game-map__arcs {
@@ -721,5 +722,13 @@ button.block.game-map__entry {
 
   .game-map__terrain::before {
     border-block-start-color: CanvasText;
+  }
+
+  /* La flecha del norte es un triángulo de bordes: sin esto, el navegador pinta también los bordes transparentes y se ve
+     un cuadrado (QA de Agy, forma redonda, error 6). */
+  .game-map__north::before {
+    forced-color-adjust: none;
+    border-inline-color: transparent;
+    border-block-end-color: CanvasText;
   }
 }

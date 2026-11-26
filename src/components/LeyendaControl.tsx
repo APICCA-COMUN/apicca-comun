@@ -75,7 +75,7 @@ export function LeyendaControl({ ejes, onEje, etapa, onEtapa, nivel, onNivel, on
                         </span>
                       </Celda>
                     ) : (
-                      <Celda ancho={ANCHO_CELDA} relleno="var(--background)" contorno="var(--trama)" grosor={2}>
+                      <Celda ancho={ANCHO_CELDA} relleno="var(--background)" contorno="var(--trama)" grosor={2} formaClassName="celda__apagada">
                         <span className="leyenda-control__glifo leyenda-control__glifo--apagado">
                           <Glifo axis={axis} size={20} tile={false} mode="contorno" />
                         </span>

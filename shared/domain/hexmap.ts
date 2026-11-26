@@ -276,6 +276,21 @@ const orNull = (bounds: MapBounds): MapBounds | null => (Number.isFinite(bounds.
 const withLabel = (bounds: MapBounds, x: number, y: number, centered: boolean): MapBounds =>
   grow(bounds, centered ? x - LABEL_WIDTH / 2 : x, y - LABEL_HEIGHT, centered ? x + LABEL_WIDTH / 2 : x + LABEL_WIDTH, y);
 
+const growBox = (bounds: MapBounds, box: MapBounds): MapBounds => grow(bounds, box.minX, box.minY, box.maxX, box.maxY);
+
+/**
+ * Lo que ocupa un grupo de un nivel alejado: su celda y, en el de los Ápices sin ubicación, su rótulo, que va centrado bajo
+ * la celda (`planLabels` de `GameMap.tsx`: 6 px de aire y 24 de alto, dentro de `LABEL_HEIGHT`).
+ */
+function groupBounds(group: MapGroup, radius: number): MapBounds {
+  const cell = growPoints(EMPTY_BOUNDS, group.points);
+  return group.unlocated ? withLabel(cell, group.x, group.y + radius + LABEL_HEIGHT, true) : cell;
+}
+
+/** Lo que ocupa el terreno de los Ápices sin ubicación: su caja y, encima, su rótulo. */
+const terrainBounds = (terrain: MapTerrain): MapBounds =>
+  withLabel(grow(EMPTY_BOUNDS, terrain.x, terrain.y, terrain.x + terrain.width, terrain.y + terrain.height), terrain.label.x, terrain.label.y, false);
+
 /** El radio medio de unos vértices alrededor de su centro: lo que mide de radio la celda real, ya proyectada. */
 function meanRadius(x: number, y: number, points: readonly MapVertex[]): number {
   if (points.length === 0) return 0;
@@ -431,7 +446,7 @@ function layoutBlocks(zones: readonly ZoneEntry[], unlocated: readonly string[],
       }),
     );
     terrain = { x, y, width, height, spots, label: { x, y: y - 6 } };
-    bounds = withLabel(grow(bounds, x, y, x + width, y + height), x, y - 6, false);
+    bounds = growBox(bounds, terrainBounds(terrain));
   }
   return { level: 0, scale, origin, radius, blocks, groups: [], terrain, bounds: orNull(bounds) };
 }
@@ -456,9 +471,10 @@ function layoutGroups(zones: readonly ZoneEntry[], unlocated: readonly string[],
     // Al sur de todos los grupos, con espacio para su rótulo.
     const x = located ? (located.minX + located.maxX) / 2 : 0;
     const y = located ? located.maxY + 2 * radius + LABEL_HEIGHT : 0;
-    const cell = syntheticCell(UNLOCATED_KEY, x, y, radius);
-    groups.push({ key: UNLOCATED_KEY, ids: [...unlocated], unlocated: true, ...cell });
-    bounds = growPoints(bounds, cell.points);
+    const group: MapGroup = { key: UNLOCATED_KEY, ids: [...unlocated], unlocated: true, ...syntheticCell(UNLOCATED_KEY, x, y, radius) };
+    groups.push(group);
+    // Con su rótulo «Sin ubicación» debajo: los encuadres que miden `bounds` no deben cortarlo.
+    bounds = growBox(bounds, groupBounds(group, radius));
   }
   return { level, scale, origin, radius, blocks: [], groups, terrain: null, bounds: orNull(bounds) };
 }
@@ -628,23 +644,107 @@ function placeOfId(layout: MapLayout, id: string): { x: number; y: number } | nu
   return group ? { x: group.x, y: group.y } : null;
 }
 
-/** Los centros de todo lo que el nivel dibuja: zonas, grupos y el terreno de los Ápices sin ubicación. */
-function contentCenters(layout: MapLayout): { x: number; y: number }[] {
-  const centers: { x: number; y: number }[] = [
-    ...layout.blocks.map((block) => ({ x: block.x, y: block.y })),
-    ...layout.groups.map((group) => ({ x: group.x, y: group.y })),
+/** Algo que el nivel dibuja (una zona, un grupo o el terreno sin ubicar): su centro, lo que ocupa con su rótulo y si es de «Sin ubicación». */
+interface FramePiece {
+  x: number;
+  y: number;
+  bounds: MapBounds;
+  unlocated: boolean;
+}
+
+/** Todo lo que el nivel dibuja: zonas, grupos y el terreno de los Ápices sin ubicación. */
+function framePieces(layout: MapLayout): FramePiece[] {
+  const pieces: FramePiece[] = [
+    ...layout.blocks.map((block): FramePiece => ({ x: block.x, y: block.y, bounds: blockBounds(block), unlocated: false })),
+    ...layout.groups.map((group): FramePiece => ({ x: group.x, y: group.y, bounds: groupBounds(group, layout.radius), unlocated: group.unlocated })),
   ];
-  if (layout.terrain !== null) centers.push({ x: layout.terrain.x + layout.terrain.width / 2, y: layout.terrain.y + layout.terrain.height / 2 });
-  return centers;
+  const { terrain } = layout;
+  if (terrain !== null) {
+    pieces.push({ x: terrain.x + terrain.width / 2, y: terrain.y + terrain.height / 2, bounds: terrainBounds(terrain), unlocated: true });
+  }
+  return pieces;
+}
+
+/** Si el centro de `piece` cae en la ventana centrada en `center`, con el margen. */
+const inView = (piece: FramePiece, center: { x: number; y: number }, viewport: MapViewport): boolean =>
+  Math.abs(piece.x - center.x) <= viewport.width / 2 - FRAME_MARGIN && Math.abs(piece.y - center.y) <= viewport.height / 2 - FRAME_MARGIN;
+
+/**
+ * Propuesta del asistente (25-11-2026, QA de la forma redonda, error 4): el centro más cercano a `target` en que nada queda
+ * recortado por el borde de la ventana, que acaba donde empieza la leyenda del pie. Lo que tiene su centro a la vista se
+ * muestra entero, con el margen: primero lo que tiene ubicación, del más cercano al más lejano, mientras quepa junto. Todo
+ * lo demás (también «Sin ubicación» y lo que solo asoma) queda entero dentro de la ventana o del todo fuera. Si no hay un
+ * centro así, se asegura solo lo primero; si ni lo más cercano cabe solo, se queda `target`.
+ */
+function unclipped(pieces: readonly FramePiece[], target: { x: number; y: number }, viewport: MapViewport): { x: number; y: number } {
+  const distance = (piece: FramePiece): number => Math.hypot(piece.x - target.x, piece.y - target.y);
+  const seen = pieces
+    .filter((piece) => inView(piece, target, viewport))
+    .sort((a, b) => Number(a.unlocated) - Number(b.unlocated) || distance(a) - distance(b));
+  let whole = EMPTY_BOUNDS;
+  const shown = new Set<FramePiece>();
+  for (const piece of seen) {
+    const next = growBox(whole, piece.bounds);
+    if (!fitsIn(next, viewport, FRAME_MARGIN)) continue;
+    whole = next;
+    shown.add(piece);
+  }
+  if (shown.size === 0) return target;
+  // Dónde puede ir el centro para que lo que se muestra entero quepa con el margen.
+  const halfX = viewport.width / 2;
+  const halfY = viewport.height / 2;
+  const area = {
+    minX: whole.maxX - (halfX - FRAME_MARGIN),
+    maxX: whole.minX + (halfX - FRAME_MARGIN),
+    minY: whole.maxY - (halfY - FRAME_MARGIN),
+    maxY: whole.minY + (halfY - FRAME_MARGIN),
+  };
+  const nearest = { x: Math.min(Math.max(target.x, area.minX), area.maxX), y: Math.min(Math.max(target.y, area.minY), area.maxY) };
+  // Lo demás que puede asomar con el centro en esa área. Por eje, los centros con que queda dentro de la ventana (`inside`) o fuera.
+  const others = pieces
+    .filter(({ bounds: b }) => b.maxX > area.minX - halfX && b.minX < area.maxX + halfX && b.maxY > area.minY - halfY && b.minY < area.maxY + halfY)
+    .filter((piece) => !shown.has(piece))
+    .map(({ bounds: b }) => ({
+      insideX: [b.maxX - halfX, b.minX + halfX] as const,
+      outsideX: [b.minX - halfX, b.maxX + halfX] as const,
+      insideY: [b.maxY - halfY, b.minY + halfY] as const,
+      outsideY: [b.minY - halfY, b.maxY + halfY] as const,
+    }));
+  const uncut = (x: number, y: number): boolean =>
+    others.every(
+      (o) =>
+        (x >= o.insideX[0] && x <= o.insideX[1] && y >= o.insideY[0] && y <= o.insideY[1]) ||
+        x <= o.outsideX[0] ||
+        x >= o.outsideX[1] ||
+        y <= o.outsideY[0] ||
+        y >= o.outsideY[1],
+    );
+  // Esos límites parten el área en cajas; el punto más cercano de cada caja tiene por coordenadas la de `target` o un límite.
+  const xs = [nearest.x, area.minX, area.maxX, ...others.flatMap((o) => [...o.insideX, ...o.outsideX])].filter((x) => x >= area.minX && x <= area.maxX);
+  const ys = [nearest.y, area.minY, area.maxY, ...others.flatMap((o) => [...o.insideY, ...o.outsideY])].filter((y) => y >= area.minY && y <= area.maxY);
+  let best: { x: number; y: number } | null = null;
+  let bestDistance = Infinity;
+  for (const x of xs) {
+    for (const y of ys) {
+      const away = Math.hypot(x - target.x, y - target.y);
+      if (away < bestDistance && uncut(x, y)) {
+        best = { x, y };
+        bestDistance = away;
+      }
+    }
+  }
+  return best ?? nearest;
 }
 
 /**
  * El encuadre de `from` llevado al nivel `wanted` desde fuera (la leyenda, la rueda, el teclado): el centro se conserva
  * (en proporción a la escala) y la ventana nunca queda vacía; si en ese nivel caben todos los Ápices en la ventana pero el centro
  * conservado deja alguno fuera o recortado, se encuadra todo centrado, como `frameMap`. Con `anchorId` (el Ápice elegido) y a la vista en ese nivel,
- * el centro va a él. Si el centro conservado no deja ninguna zona, grupo o terreno dentro de la ventana, va al contenido más
- * cercano a ese centro. `farScale` es la escala del nivel más lejano cuando hubo que alejarlo para que cupiera todo; `radius`,
- * el R de la escala local (`layoutMap`).
+ * el centro va a él. Si el centro conservado no deja ninguna zona o grupo con ubicación dentro de la ventana, va al más cercano
+ * a ese centro («Sin ubicación» no basta: su lugar en el lienzo no es geográfico, va al sur de todo); sin nada con ubicación,
+ * al contenido más cercano. Desde ahí el centro se mueve lo mínimo para que nada quede recortado por el borde (`unclipped`).
+ * `farScale` es la escala del nivel más lejano cuando hubo que alejarlo para que cupiera todo; `radius`, el R de la escala
+ * local (`layoutMap`).
  */
 export function frameAtLevel(
   apices: readonly MapApice[],
@@ -663,19 +763,23 @@ export function frameAtLevel(
     const anchor = placeOfId(layout, anchorId);
     if (anchor !== null) return { ...kept, x: anchor.x, y: anchor.y };
   }
-  const centers = contentCenters(layout);
-  if (centers.length === 0) return kept;
+  const pieces = framePieces(layout);
+  if (pieces.length === 0) return kept;
   // Si todo cabe en la ventana en ese nivel (como en el encuadre inicial, `frameMap`), se encuadra entero y centrado: así ningún
   // grupo ni terreno queda recortado por el borde de la ventana, que acaba donde empieza la leyenda del pie, aunque el centro
   // conservado lo dejara medio fuera (p. ej. al alejar desde el nivel cercano de «Conectar»).
   if (layout.bounds !== null && fitsIn(layout.bounds, viewport, FRAME_MARGIN) && !showsAll(layout.bounds, kept, viewport)) {
     return centered(layout, layout.bounds);
   }
-  const inside = centers.some((c) => Math.abs(c.x - kept.x) <= viewport.width / 2 - FRAME_MARGIN && Math.abs(c.y - kept.y) <= viewport.height / 2 - FRAME_MARGIN);
-  if (inside) return kept;
-  let nearest = centers[0]!;
-  for (const c of centers) if (Math.hypot(c.x - kept.x, c.y - kept.y) < Math.hypot(nearest.x - kept.x, nearest.y - kept.y)) nearest = c;
-  return { ...kept, x: nearest.x, y: nearest.y };
+  const located = pieces.filter((piece) => !piece.unlocated);
+  const guides = located.length > 0 ? located : pieces;
+  let target = { x: kept.x, y: kept.y };
+  if (!guides.some((piece) => inView(piece, kept, viewport))) {
+    let nearest = guides[0]!;
+    for (const piece of guides) if (Math.hypot(piece.x - kept.x, piece.y - kept.y) < Math.hypot(nearest.x - kept.x, nearest.y - kept.y)) nearest = piece;
+    target = { x: nearest.x, y: nearest.y };
+  }
+  return { ...kept, ...unclipped(pieces, target, viewport) };
 }
 
 /** Lo que ocupan los Ápices pedidos en un nivel: sus celdas, el anillo de la zona si uno va en el «+N», o sus grupos. `null` si ninguno está. */

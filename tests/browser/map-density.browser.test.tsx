@@ -72,9 +72,22 @@ async function waitFor<T>(find: () => T | null | undefined | false, timeoutMs = 
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
+/**
+ * Lleva el puntero a una esquina fuera del mapa: el cursor quieto de una prueba anterior no debe quedar sobre una celda
+ * cuando el encuadre cambia, porque marcaría su zona (como en `map.browser.test.tsx`).
+ */
+async function parkPointer() {
+  const spot = document.createElement('div');
+  spot.style.cssText = 'position:fixed;inset-block-end:0;inset-inline-end:0;width:40px;height:40px';
+  document.body.append(spot);
+  await userEvent.hover(spot);
+  spot.remove();
+}
+
 /** Monta el mapa con los Ápices de la prueba, en el nivel más cercano, y espera a que se quede quieto. */
 async function mount(width: number): Promise<HTMLElement> {
   await page.viewport(width, 900);
+  await parkPointer();
   host = document.createElement('div');
   host.style.width = `${width}px`;
   document.body.append(host);

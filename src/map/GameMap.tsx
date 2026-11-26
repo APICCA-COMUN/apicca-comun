@@ -117,8 +117,11 @@ interface Props {
   /** La Acción Común cuyo panel está abierto. */
   selectedPathId?: string | null;
   onSelectPath?(id: string): void;
-  /** Los Ápices elegidos en «Conectar»: se marcan como el elegido (D-T31 (021)). */
-  chosenIds?: ReadonlySet<string>;
+  /**
+   * Los Ápices elegidos en «Conectar»: se marcan como el elegido (D-T31 (021)). Se pasa solo en ese modo, aunque esté vacío:
+   * mientras esté, ninguna zona se marca (sistema v2, «en “Conectar”, ninguna»), tampoco antes de marcar el primero.
+   */
+  chosenIds?: ReadonlySet<string> | undefined;
   selectedId: string | null;
   onSelect(id: string): void;
   /** Pasa a la vista de lista: se ofrece cuando hay más Ápices que el tope del mapa (RF-7 (021) · 7.5). */
@@ -865,7 +868,7 @@ export function GameMap({
     selected: chosen,
     pointer: dragging ? null : pointerId,
     keyboard: keyboardId,
-    suppressed: pickedPath !== undefined || marked.length > 0,
+    suppressed: pickedPath !== undefined || chosenIds !== undefined,
   });
   const inkBlock = inkZone === null ? undefined : layout.blocks.find((block) => block.key === inkZone);
 
@@ -1433,7 +1436,9 @@ export function GameMap({
             </span>
           )}
           {layout.groups.map(group)}
-          {/* 4. Los rótulos de zona, sobre las celdas: los que se ven solos y, siempre y al final, el de la zona marcada. */}
+          {/* 4. Los Arcos vivos van sobre las celdas (sus discos caen dentro de ellas) y bajo los rótulos de zona y de Arco. */}
+          <ArcLayer arcs={arcItems} layer="live" />
+          {/* 5. Los rótulos de zona, sobre las celdas y los Arcos vivos (z-index en GameMap.css): los que se ven solos y, siempre y al final, el de la zona marcada. */}
           <svg className="game-map__ground game-map__zone-labels" width="1" height="1" aria-hidden="true" focusable="false">
             {zoneLabels.map((label) => (
               <text
@@ -1447,8 +1452,6 @@ export function GameMap({
               </text>
             ))}
           </svg>
-          {/* 5. Los Arcos vivos van sobre las celdas (sus discos caen dentro de ellas) y bajo los rótulos de Arco y la celda apuntada. */}
-          <ArcLayer arcs={arcItems} layer="live" />
           {drawn.map(({ path }) => {
             const label = plan.paths.get(path.id);
             return label == null ? null : pathLabelButton(path, label);

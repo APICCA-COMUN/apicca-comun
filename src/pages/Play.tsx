@@ -890,7 +890,7 @@ function Board({
                     items={items}
                     sketchId={sketchBuilding === null ? null : SKETCH_ID}
                     selectedId={selectedId}
-                    chosenIds={chosenSet}
+                    chosenIds={tracing ? chosenSet : undefined}
                     onSelect={select}
                     paths={mapPaths}
                     selectedPathId={panel?.kind === 'action' ? panel.id : null}

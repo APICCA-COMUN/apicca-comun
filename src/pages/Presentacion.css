@@ -492,9 +492,4 @@ h2.presentacion__rotulo {
   .presentacion__arco-disco-halo {
     fill: Canvas;
   }
-
-  /* Los ejes no elegidos de la leyenda conservan la forma de su celda. */
-  .presentacion__leyenda-apagada {
-    stroke: GrayText;
-  }
 }

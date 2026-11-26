@@ -88,4 +88,41 @@ describe('«E3 · Celda» · CSS', () => {
       expect(rule(read(file), selector), `${file} ${selector}`).toMatch(/position: absolute;/);
     }
   });
+
+  it('QA redonda 1 · 1: en colores forzados toda franja de eje, también la de los discos, pinta su fondo en Canvas y su patrón en CanvasText', () => {
+    const css = read('components/Superficie.css');
+    const forced = css.slice(css.indexOf('@media (forced-colors: active)'));
+    // El selector no cuelga de `.superficie` (la superficie suelta) porque las franjas de un disco van dentro de `<g class="celda__disco">`.
+    expect(rule(forced, '.superficie__franja .superficie__fondo,\n  .glifo--disco .glifo__disco')).toContain('fill: Canvas;');
+    expect(forced).not.toContain('.superficie .superficie__fondo');
+    expect(rule(forced, '.superficie__glifos,\n  .glifo__forma,\n  .icono__lleno')).toContain('fill: CanvasText;');
+    expect(forced).toMatch(/\.superficie__ecos,[^{]*\{\s*stroke: CanvasText;/);
+    // El color del eje no va en línea ni por atributo: lo pone la hoja, que las reglas de colores forzados sí pueden vencer.
+    expect(read('components/Superficie.tsx')).not.toMatch(/<rect className="superficie__fondo"[^>]*fill=/);
+  });
+
+  it('QA redonda 1 · 1: en colores forzados el disco apagado de un filtro pinta fondo en Canvas y patrón y contorno en GrayText', () => {
+    const css = read('components/Celda.css');
+    const forced = css.slice(css.indexOf('@media (forced-colors: active)'));
+    expect(rule(forced, '.celda__disco--apagado .superficie__franja .superficie__fondo')).toContain('fill: Canvas;');
+    expect(rule(forced, '.celda__disco--apagado .superficie__franja .superficie__glifos')).toContain('fill: GrayText;');
+    expect(forced).toMatch(/\.celda__disco--apagado \.celda__contorno \{\s*stroke: GrayText;/);
+  });
+
+  it('QA redonda 1 · 2: el contorno y el relleno de `Celda` van en variables y los pinta la hoja, para que los colores forzados los venzan', () => {
+    const css = read('components/Celda.css');
+    expect(rule(css, '.celda__poligono')).toContain('stroke: var(--celda-contorno, none);');
+    expect(rule(css, '.celda__poligono')).toContain('fill: var(--celda-relleno, none);');
+    const forced = css.slice(css.indexOf('@media (forced-colors: active)'));
+    const apagada = rule(forced, '.celda__poligono.celda__apagada');
+    expect(apagada).toContain('stroke: GrayText;');
+    expect(apagada).toContain('fill: Canvas;');
+    expect(read('components/LeyendaControl.tsx')).toContain('formaClassName="celda__apagada"');
+    expect(read('pages/Presentacion.tsx')).toContain('formaClassName="celda__apagada"');
+  });
+
+  it('QA redonda 1 · 5: el enlace «entra» de la presentación usa `enlace-texto` y su área tocable de 44 px', () => {
+    expect(read('pages/Presentacion.tsx')).toMatch(/<Link href="\/entrar" className="enlace-texto presentacion__enlace-texto">/);
+    expect(rule(read('styles/blocks.css'), 'a.enlace-texto::before')).toContain('block-size: var(--size-icon-control);');
+  });
 });

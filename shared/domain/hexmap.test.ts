@@ -25,8 +25,11 @@ import {
   type MapBlock,
   type MapBounds,
   type MapCell,
+  type MapFrame,
+  type MapGroup,
   type MapLayout,
   type MapVertex,
+  type MapViewport,
 } from './hexmap';
 import { MAP_CELL } from './identity/tokens';
 import { ringRadius } from './mapShape';
@@ -786,5 +789,113 @@ describe('hexmap · frameAtLevel', () => {
     const from = frameMap(APICES, WIDE, undefined, R_PHONE);
     const frame = frameAtLevel(APICES, { ...from, level: 2, scale: scaleOf(APICES, 2, R_PHONE) }, 0, WIDE, 'a', undefined, R_PHONE);
     expect(frame.scale).toBeCloseTo(scaleOf(APICES, 0, R_PHONE), 9);
+  });
+});
+
+describe('hexmap · frameAtLevel con «Sin ubicación» (QA de la forma redonda, error 4)', () => {
+  /** Las zonas de la demo (`functions/scripts/seed-demo.ts`): 9 Ápices en el centro, 3 en Chapinero, 2 en Suba, 2 en Kennedy, 1 en Usme y 2 sin ubicación. */
+  const KENNEDY = zoneAt(4.628, -74.153);
+  const USME = zoneAt(4.472, -74.122);
+  const DEMO = [
+    ...crowd(9, CENTRO, 'centro'),
+    ...crowd(3, CHAPINERO, 'chapinero'),
+    ...crowd(2, SUBA, 'suba'),
+    ...crowd(2, KENNEDY, 'kennedy'),
+    at('usme', USME),
+    nowhere('x'),
+    nowhere('y'),
+  ];
+  /** El mapa a 1280 × 800: entre la columna, la cabecera y la leyenda del pie. */
+  const MAP: MapViewport = { width: 846, height: 560 };
+
+  /** La ventana de un encuadre, en píxeles del lienzo. */
+  const windowOf = (frame: MapFrame, viewport: MapViewport): MapBounds => ({
+    minX: frame.x - viewport.width / 2,
+    maxX: frame.x + viewport.width / 2,
+    minY: frame.y - viewport.height / 2,
+    maxY: frame.y + viewport.height / 2,
+  });
+  const overlaps = (a: MapBounds, b: MapBounds): boolean => a.minX < b.maxX - 0.01 && a.maxX > b.minX + 0.01 && a.minY < b.maxY - 0.01 && a.maxY > b.minY + 0.01;
+  /** Recortado: asoma en la ventana sin caber entero en ella. */
+  const clipped = (box: MapBounds, frame: MapFrame, viewport: MapViewport = MAP): boolean =>
+    overlaps(box, windowOf(frame, viewport)) && !within(box, windowOf(frame, viewport));
+  /**
+   * Lo que se dibuja de un grupo: su celda y, el de «Sin ubicación», su rótulo debajo (`planLabels` de `GameMap.tsx`: 6 px
+   * de aire, 24 de alto y unos 160 de ancho).
+   */
+  const groupBox = (layout: MapLayout, group: MapGroup): MapBounds => {
+    const box = boxOf(group.points);
+    if (!group.unlocated) return box;
+    return { minX: Math.min(box.minX, group.x - 80), maxX: Math.max(box.maxX, group.x + 80), minY: box.minY, maxY: group.y + layout.radius + 30 };
+  };
+  /** El centro de un encuadre llevado a otra escala, como lo conserva `frameAtLevel`. */
+  const keptAt = (from: MapFrame, layout: MapLayout): MapFrame => ({
+    level: layout.level,
+    scale: layout.scale,
+    x: (from.x * layout.scale) / from.scale,
+    y: (from.y * layout.scale) / from.scale,
+  });
+
+  it('RF-9 (021) · 9.1: lo que ocupa un nivel alejado incluye el rótulo «Sin ubicación» bajo su grupo, y el del nivel cercano el de su terreno', () => {
+    for (const level of [1, 2] as const) {
+      const layout = layoutMap(DEMO, level);
+      const unlocated = layout.groups.find((group) => group.unlocated)!;
+      expect(within(groupBox(layout, unlocated), layout.bounds!), `nivel ${level}`).toBe(true);
+    }
+    const near = layoutMap(DEMO, 0);
+    const terrain = near.terrain!;
+    expect(within({ minX: terrain.x, maxX: terrain.x + 160, minY: terrain.label.y - 24, maxY: terrain.y + terrain.height }, near.bounds!)).toBe(true);
+  });
+
+  it('RF-7 (021) · 7.1, RF-9 (021) · 9.1: al alejar del nivel cercano al 1, «Sin ubicación» no queda cortado por el borde de abajo', () => {
+    const near = layoutMap(DEMO, 0);
+    const centro = near.blocks.find((block) => block.key === CENTRO.cell)!;
+    const from: MapFrame = { level: 0, scale: near.scale, x: centro.x, y: centro.y };
+    const far = layoutMap(DEMO, 1);
+    const unlocated = far.groups.find((group) => group.unlocated)!;
+    const kept = keptAt(from, far);
+    // Premisa (captura 08 del QA): con el centro conservado, el grupo «Sin ubicación» asoma por abajo, cortado.
+    expect(clipped(groupBox(far, unlocated), kept), 'premisa').toBe(true);
+    const frame = frameAtLevel(DEMO, from, 1, MAP);
+    expect(frame.level).toBe(1);
+    expect(frame.scale).toBe(far.scale);
+    for (const group of far.groups) expect(clipped(groupBox(far, group), frame), group.key).toBe(false);
+    // Los cinco grupos con ubicación, que tenían su centro a la vista, siguen enteros, y el centro apenas se mueve.
+    for (const group of far.groups.filter((candidate) => !candidate.unlocated)) {
+      expect(within(groupBox(far, group), windowOf(frame, MAP)), group.key).toBe(true);
+    }
+    expect(Math.hypot(frame.x - kept.x, frame.y - kept.y)).toBeLessThan(60);
+  });
+
+  it('RF-7 (021) · 7.1, RF-9 (021) · 9.1: al acercar desde el encuadre inicial (nivel 2) no queda solo «Sin ubicación», recortado arriba', () => {
+    const home = frameMap(DEMO, MAP);
+    expect(home.level, 'premisa: la demo abre en el nivel 2').toBe(2);
+    const far = layoutMap(DEMO, 1);
+    const located = far.groups.filter((group) => !group.unlocated);
+    const isSeen = (group: MapGroup, frame: MapFrame): boolean => within({ minX: group.x, maxX: group.x, minY: group.y, maxY: group.y }, windowOf(frame, MAP));
+    // Premisa (captura 09 del QA): con el centro conservado, ningún grupo con ubicación tiene su centro en la ventana.
+    expect(located.some((group) => isSeen(group, keptAt(home, far))), 'premisa').toBe(false);
+    const frame = frameAtLevel(DEMO, home, 1, MAP, null, home.scale);
+    expect(frame.level).toBe(1);
+    for (const group of far.groups) expect(clipped(groupBox(far, group), frame), group.key).toBe(false);
+    expect(located.filter((group) => within(groupBox(far, group), windowOf(frame, MAP))).length).toBeGreaterThanOrEqual(1);
+
+    // Lo mismo al nivel cercano: una zona con ubicación entera a la vista, no el terreno sin ubicar solo.
+    const close = layoutMap(DEMO, 0);
+    const toClose = frameAtLevel(DEMO, home, 0, MAP, null, home.scale);
+    expect(toClose.level).toBe(0);
+    expect(close.blocks.some((block) => within(ringBox(block), windowOf(toClose, MAP)))).toBe(true);
+    for (const block of close.blocks) expect(clipped(ringBox(block), toClose), block.code).toBe(false);
+    const terrain = close.terrain!;
+    expect(clipped({ minX: terrain.x, maxX: terrain.x + terrain.width, minY: terrain.label.y - 24, maxY: terrain.y + terrain.height }, toClose)).toBe(false);
+  });
+
+  it('el Ápice elegido sigue mandando: el encuadre va a su lugar en el nivel pedido, también si está en «Sin ubicación»', () => {
+    const home = frameMap(DEMO, MAP);
+    const far = layoutMap(DEMO, 1);
+    const unlocated = far.groups.find((group) => group.unlocated)!;
+    const suba = far.groups.find((group) => group.ids.includes('suba-0'))!;
+    expect(frameAtLevel(DEMO, home, 1, MAP, 'x', home.scale)).toEqual({ level: 1, scale: far.scale, x: unlocated.x, y: unlocated.y });
+    expect(frameAtLevel(DEMO, home, 1, MAP, 'suba-0', home.scale)).toEqual({ level: 1, scale: far.scale, x: suba.x, y: suba.y });
   });
 });

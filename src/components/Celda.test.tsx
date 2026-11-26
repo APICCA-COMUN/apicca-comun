@@ -33,6 +33,10 @@ describe('Celda', () => {
     expect(svg.getAttribute('width')).toBe('40');
     const circle = container.querySelector('circle')!;
     expect(circle.getAttribute('style')).toContain('stroke-width: 2');
+    // Los colores van como variables (QA redonda 1 · 2): un `stroke` o `fill` en línea vencería a los colores forzados.
+    expect(circle.style.getPropertyValue('--celda-contorno')).toBe('var(--background)');
+    expect(circle.style.getPropertyValue('--celda-relleno')).toBe('var(--text)');
+    expect(circle.getAttribute('style')).not.toMatch(/(^|;\s*)(stroke|fill):/);
     expect(circle.classList.contains('mi-forma')).toBe(true);
     expect(container.querySelector('.celda__dentro')!.textContent).toBe('7');
   });

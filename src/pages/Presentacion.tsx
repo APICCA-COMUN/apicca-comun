@@ -130,7 +130,7 @@ function LeyendaMuestra({ eje, onEje }: { eje: Axis | null; onEje: (eje: Axis | 
                   relleno="var(--background)"
                   contorno="var(--trama)"
                   grosor={2}
-                  formaClassName="presentacion__leyenda-apagada"
+                  formaClassName="celda__apagada"
                 >
                   <span className="leyenda-control__glifo leyenda-control__glifo--apagado">
                     <Glifo axis={axis} size={20} tile={false} mode="contorno" />
@@ -221,7 +221,7 @@ export function Presentacion() {
           </div>
           <p className="c-cuerpo c-suave presentacion__nota">
             Mientras preparamos el lanzamiento oficial, el mapa está abierto a las personas inscritas. Si ya tienes cuenta,{' '}
-            <Link href="/entrar" className="presentacion__enlace-texto">
+            <Link href="/entrar" className="enlace-texto presentacion__enlace-texto">
               entra
             </Link>
             .

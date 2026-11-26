@@ -14,7 +14,8 @@
 }
 
 .celda__poligono {
-  fill: none;
+  fill: var(--celda-relleno, none);
+  stroke: var(--celda-contorno, none);
 }
 
 .celda__dentro {
@@ -68,6 +69,27 @@
 }
 
 @media (forced-colors: active) {
+  /* Las superficies de eje de los discos (mapa, ficha, filas, `PiezaArco`, presentación) no cuelgan de `.superficie`: el fondo va en
+     `Canvas` y el patrón en `CanvasText`, como en la superficie suelta (`Superficie.css`); el apagado, en `GrayText`. */
+  .celda__disco--apagado .superficie__franja .superficie__glifos {
+    fill: GrayText;
+  }
+
+  .celda__disco--apagado .superficie__franja .superficie__fondo {
+    fill: Canvas;
+  }
+
+  .celda__disco--apagado .superficie__franja .superficie__ecos,
+  .celda__disco--apagado .celda__contorno {
+    stroke: GrayText;
+  }
+
+  /* Los discos de eje apagados de las leyendas (`celda__apagada`): contorno en `GrayText` y papel en `Canvas`. */
+  .celda__poligono.celda__apagada {
+    fill: Canvas;
+    stroke: GrayText;
+  }
+
   .celda__contorno {
     stroke: CanvasText;
   }

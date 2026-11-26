@@ -36,10 +36,11 @@ interface CeldaProps {
 /** Una celda redonda: relleno, contorno y, si hay, su contenido centrado. El contorno queda media línea hacia dentro, para que no lo
     recorte el lienzo. Es decorativa: el nombre lo da quien la usa. */
 export function Celda({ ancho, relleno, contorno, grosor = 0, children, className, formaClassName }: CeldaProps) {
-  const style: React.CSSProperties = {};
-  if (relleno !== undefined) style.fill = relleno;
+  // Los colores van como variables y los pinta `Celda.css` (`fill`/`stroke`): un estilo en línea vencería a las reglas de colores forzados.
+  const style: React.CSSProperties & Record<string, string | number> = {};
+  if (relleno !== undefined) style['--celda-relleno'] = relleno;
   if (contorno !== undefined) {
-    style.stroke = contorno;
+    style['--celda-contorno'] = contorno;
     style.strokeWidth = grosor;
   }
   const r = ancho / 2 - (contorno === undefined ? 0 : grosor) / 2;

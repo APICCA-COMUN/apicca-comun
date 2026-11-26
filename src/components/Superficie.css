@@ -158,7 +158,7 @@
 
 /* Colores forzados: la forma sigue diciendo el eje. */
 @media (forced-colors: active) {
-  .superficie .superficie__fondo,
+  .superficie__franja .superficie__fondo,
   .glifo--disco .glifo__disco {
     fill: Canvas;
   }

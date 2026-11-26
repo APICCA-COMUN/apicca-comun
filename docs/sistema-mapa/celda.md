@@ -130,6 +130,9 @@ El 25-11-2026 MangleRojo pidió «Aplica el nuevo diseño a Apicca»: el sitio p
 - **«+N» y grupos**: disco de papel con contorno de 2 px en `tinta` y el número en `tinta` (`DiscoMas`, `src/components/Celda.tsx`).
 - **Fuera del mapa**, todo lo que era hexágono o losa de eje es disco: `Celda`, `CeldaSuperficie`, `CeldaGrande`, `Glifo`/`AxisIcon`, la leyenda, `EjesLinea`, `PiezaArco` y la presentación.
 - **La llamada** sale a 8 px del borde del disco grande y llega a 0,72 del radio del disco del mapa (`llamadaExtremos`, `src/components/Llamada.tsx`).
+- **Capas** (como el `Mapa` del sistema): campo, Arcos apagados, celdas, Arcos vivos y, encima, los rótulos de zona; su halo de papel corta el Arco. Los rótulos de Arco y los nombres de Ápice quedan sobre todo.
+- **«Conectar»**: ninguna zona se marca desde que se entra al modo, también antes de marcar el primer Ápice.
+- **Colores forzados**: los discos de eje pintan su fondo en `Canvas` y su patrón en `CanvasText`; los apagados, en `GrayText`.
 
 **Propuesta del asistente**
 
@@ -139,6 +142,7 @@ El 25-11-2026 MangleRojo pidió «Aplica el nuevo diseño a Apicca»: el sitio p
 - El corte del teléfono va en 640 px, no en 900: 900 es el corte que pone la columna y el mapa lado a lado.
 - Los pasos de la presentación («1», «2», «3») pasan a ser discos de papel con la cifra en `tinta`, como el «+N».
 - Las filas de la lista y de la Acción Común llevan discos de 26 px.
+- Al cambiar de nivel, el centro se mueve lo mínimo para que ninguna zona ni grupo quede recortado por el borde, y «Sin ubicación» no basta para dar por buena la ventana si hay zonas o grupos con ubicación (`frameAtLevel`, QA de Agy del 25-11-2026).
 
 ## Pendiente / por decidir
 
