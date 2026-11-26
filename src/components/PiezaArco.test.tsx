@@ -18,6 +18,7 @@ describe('PiezaArco', () => {
     expect(container.querySelectorAll('.celda__contorno')).toHaveLength(3);
     expect(container.querySelectorAll('path.pieza-arco__trazo')).toHaveLength(2);
     expect(container.querySelector('.pieza-arco__mas')).toBeNull();
+    expect(container.querySelectorAll('polygon')).toHaveLength(0);
   });
 
   it('E3 · Celda: si no caben todos, agrupa los que sobran en una celda «+N» y el nombre los lista todos', () => {
@@ -26,7 +27,7 @@ describe('PiezaArco', () => {
     const caben = celdasQueCaben(300, 40);
     expect(caben).toBeLessThan(9);
     expect(container.querySelectorAll('.celda__contorno')).toHaveLength(caben - 1);
-    expect(container.querySelector('.pieza-arco__mas-texto')!.textContent).toBe(`+${9 - (caben - 1)}`);
+    expect(container.querySelector('.pieza-arco__mas .celda__mas-texto')!.textContent).toBe(`+${9 - (caben - 1)}`);
     expect(screen.getByRole('img').getAttribute('aria-label')).toContain('Ápice 9');
   });
 
@@ -37,11 +38,11 @@ describe('PiezaArco', () => {
     expect(sin.container.querySelector('.pieza-arco__glifo')).toBeNull();
   });
 
-  it('E3 · Celda: el eje va sobre su losa de color, no como círculo suelto que se confunda con los discos', () => {
+  it('E3 · Celda: el eje va sobre su disco de color, no como círculo suelto que se confunda con los discos', () => {
     const { container } = render(<PiezaArco apices={apices(3)} ancho={329} alto={120} cel={44} eje="agua" />);
     const glifo = container.querySelector('.pieza-arco__glifo')!;
-    expect(glifo.querySelector('.glifo__losa')).not.toBeNull();
-    expect(glifo.querySelector('.glifo--losa')).not.toBeNull();
+    expect(glifo.querySelector('.glifo__disco')).not.toBeNull();
+    expect(glifo.querySelector('.glifo--disco')).not.toBeNull();
   });
 
   it('E3 · Celda: cerrada, el arco va con trazo discontinuo (data-cerrada); abierta, continuo', () => {

@@ -34,11 +34,14 @@ describe('SketchPanel', () => {
     expect(spy).toHaveBeenLastCalledWith({ axes: ['agua'], status: 'idea' });
     fireEvent.change(screen.getByLabelText('Etapa'), { target: { value: 'prototipo' } });
     expect(spy).toHaveBeenLastCalledWith({ axes: ['agua'], status: 'prototipo' });
-    // La vista previa es una celda hexagonal (no un rectángulo) con contorno de tinta.
+    // La vista previa es un disco (no un rectángulo) con contorno de tinta.
     const celda = container.querySelector('.celda-superficie')!;
     expect(celda.querySelector('[data-rule]')!.getAttribute('data-rule')).toBe('encaje');
     expect(celda.getAttribute('aria-label')).toBe('agua, Etapa Prototipo');
-    expect(celda.querySelector('polygon.celda__contorno')).not.toBeNull();
+    expect(celda.querySelector('circle.celda__contorno')).not.toBeNull();
+    expect(celda.querySelector('polygon')).toBeNull();
+    expect(celda.getAttribute('width')).toBe('176');
+    expect(celda.getAttribute('height')).toBe('176');
     expect(container.querySelector('.superficie')).toBeNull();
     expect(screen.getByText('agua · prototipo')).toBeTruthy();
   });

@@ -191,7 +191,7 @@ describe.each([360, 1280])('cabecera y pie a %i px', (width) => {
     expect(rule.backgroundColor).toBe(style.color);
   });
 
-  // «E3 · Celda»: la inicial va dentro de una celda hexagonal de contorno de tinta y sin relleno (ya no es un cuadrado de charcoal).
+  // «E3 · Celda» en forma redonda: la inicial va dentro de un disco de contorno de tinta y sin relleno (ya no es un hexágono ni un cuadrado de charcoal).
   it('RF-4 (008) · 4.5, RF-15 (019) · 15.1: la inicial va en una celda de 44 px de ancho, de contorno de tinta y sin relleno, con la letra en lead/800 y en tinta', async () => {
     await page.viewport(width, 800);
     const box = await showChrome(PERSON);
@@ -201,11 +201,13 @@ describe.each([360, 1280])('cabecera y pie a %i px', (width) => {
     const expected = getComputedStyle(probe);
     const celda = box.querySelector<HTMLElement>('header .account-celda')!;
     expect(celda.getBoundingClientRect().width).toBe(44);
-    expect(celda.getBoundingClientRect().height).toBeGreaterThanOrEqual(38);
-    const hex = getComputedStyle(celda.querySelector('polygon')!);
-    expect(hex.fill).toBe('none');
-    expect(hex.stroke).toBe(expected.color);
-    expect(hex.strokeWidth).toBe('2px');
+    // El disco es un círculo: el alto es el ancho (antes, la caja de un hexágono).
+    expect(celda.getBoundingClientRect().height).toBe(44);
+    expect(celda.querySelector('polygon')).toBeNull();
+    const disco = getComputedStyle(celda.querySelector('.account-celda__forma circle')!);
+    expect(disco.fill).toBe('none');
+    expect(disco.stroke).toBe(expected.color);
+    expect(disco.strokeWidth).toBe('2px');
     const letter = box.querySelector<HTMLElement>('header .account-celda__letra')!;
     const style = getComputedStyle(letter);
     expect(letter.textContent).toBe('A');

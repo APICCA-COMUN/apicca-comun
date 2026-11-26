@@ -1,9 +1,9 @@
-// Mapa propio en Chromium real (D-T19 (021)), con el sistema «APICCA · Mapa»: sin teselas de imagen ni peticiones a otros
-// orígenes y con los colores del contrato de tokens en los dos temas (RF-4 (021) · 4.1, 4.2): el fondo, el teselado en `trama`,
-// el contorno de cada celda y los rótulos; el norte, la escala y el nombre de cada Ápice a la vista (4.3, 4.4); se arrastra con el
+// Mapa propio en Chromium real (D-T19 (021)), con el sistema «APICCA · Mapa» en su forma redonda (v2): sin teselas de imagen ni
+// peticiones a otros orígenes y con los colores del contrato de tokens en los dos temas (RF-4 (021) · 4.1, 4.2): el fondo, la trama
+// de puntos y los anillos de zona en `trama`, el contorno de cada disco y los rótulos de zona (texto del lienzo, sin caja); el norte, la escala y el nombre de cada Ápice a la vista (4.3, 4.4); se arrastra con el
 // puntero sin elegir lo que queda debajo (RF-8 (021) · 8.1); los controles miden 44 px o más (8.2); el teclado mueve el lienzo,
 // cambia de nivel y pasa de una celda a la vecina (8.3 a 8.5); la rueda sola desplaza la página y con Ctrl cambia el nivel (8.6);
-// elegir un grupo acerca hasta sus zonas (RF-7 (021) · 7.2, 7.3); con colores forzados el teselado, las celdas y los rótulos usan
+// elegir un grupo acerca hasta sus zonas (RF-7 (021) · 7.2, 7.3); con colores forzados la trama, los discos y los rótulos usan
 // los colores del sistema (RNF-1 (021)); y la vista de mapa de Inicio es una vista propia (RF-10 (021) · 10.2, 10.3).
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cdp, commands, page, userEvent } from 'vitest/browser';
@@ -21,6 +21,7 @@ import { SessionProvider } from '../../src/app/session';
 import type { ListedApice } from '../../src/data/apices';
 import { firebaseSessionSource } from '../../src/data/sessionSource';
 import { GameMap } from '../../src/map/GameMap';
+import { expectMapCellFocusRing } from './map-focus';
 import { LONG_NAME } from './seed-data';
 
 /** Zonas H3 reales de resolución 7 (D-6 (021)): el centro de Bogotá y Medellín. */
@@ -83,6 +84,15 @@ function computed(value: string): string {
   const result = getComputedStyle(probe).color;
   probe.remove();
   return result;
+}
+
+/** Aparta el puntero del lienzo: si quedó sobre una celda de la prueba anterior, su zona saldría marcada (rótulo y anillo en tinta). */
+async function parkPointer() {
+  const spot = document.createElement('div');
+  spot.style.cssText = 'position:fixed;inset-block-end:0;inset-inline-end:0;width:40px;height:40px';
+  document.body.append(spot);
+  await userEvent.hover(spot);
+  spot.remove();
 }
 
 /** Monta el mapa con un botón delante, para llegar a él con Tab, y espera a que se quede quieto. */
@@ -159,23 +169,42 @@ describe.each(THEMES)('mapa propio en el tema %s', (theme) => {
     await page.viewport(1280, 800);
   });
 
-  it('RF-4 (021) · 4.1, D-T17 (021): el fondo, el teselado, los contornos y los rótulos salen de los tokens, sin teselas ni imágenes', async () => {
+  it('RF-4 (021) · 4.1, D-T17 (021): el fondo, la trama, los anillos de zona, los discos y los rótulos salen de los tokens, sin teselas ni imágenes', async () => {
     document.documentElement.dataset['theme'] = theme;
+    await parkPointer();
     const { map } = await mount(BLOCK);
     expect(getComputedStyle(map).backgroundColor).toBe(computed('var(--background)'));
-    const tessellation = map.querySelector<SVGPathElement>('path.game-map__tessellation')!;
-    expect(getComputedStyle(tessellation).stroke).toBe(computed('var(--trama)'));
-    expect(getComputedStyle(tessellation).fill).toBe('none');
-    expect(cells(map)).toHaveLength(3);
-    for (const hex of map.querySelectorAll<SVGPolygonElement>('button.game-map__apice .game-map__hex')) {
-      expect(getComputedStyle(hex).stroke).toBe(computed('var(--contorno-superficie)'));
-      expect(getComputedStyle(hex).strokeLinejoin).toBe('miter');
+    // La trama: un punto de `trama` por cada celda vacía de la zona (siete celdas, tres Ápices: cuatro puntos), sin hexágonos.
+    const dots = [...map.querySelectorAll<SVGCircleElement>('svg.game-map__field circle.game-map__dot')];
+    expect(dots).toHaveLength(4);
+    for (const dot of dots) {
+      expect(getComputedStyle(dot).fill).toBe(computed('var(--trama)'));
+      expect(getComputedStyle(dot).stroke).toBe('none');
     }
-    const label = map.querySelector<HTMLElement>('.game-map__label--zone')!;
-    expect(getComputedStyle(label).backgroundColor).toBe(computed('var(--surface)'));
-    expect(getComputedStyle(label).color).toBe(computed('var(--text)'));
-    expect(getComputedStyle(label).borderTopLeftRadius).toBe('0px');
-    expect(getComputedStyle(label).boxShadow).toBe('none');
+    // El anillo envolvente de la zona: 1,5 px en `trama`, sin relleno (en tinta solo si la zona está marcada).
+    const ring = map.querySelector<SVGCircleElement>('svg.game-map__field circle.game-map__zone-ring')!;
+    expect(getComputedStyle(ring).fill).toBe('none');
+    expect(getComputedStyle(ring).stroke).toBe(computed('var(--trama)'));
+    expect(getComputedStyle(ring).strokeWidth).toBe('1.5px');
+    expect(map.querySelectorAll('polygon.game-map__hex, path.game-map__tessellation')).toHaveLength(0);
+    expect(cells(map)).toHaveLength(3);
+    // Cada Ápice es un disco de contorno de 2 px en `contorno-superficie`; el hexágono que queda es solo su área de toque, invisible.
+    for (const button of cells(map)) {
+      const disc = getComputedStyle(button.querySelector('circle.game-map__disc')!);
+      expect(disc.stroke).toBe(computed('var(--contorno-superficie)'));
+      expect(disc.strokeWidth).toBe('2px');
+      expect(disc.fill).toBe('none');
+      const hit = getComputedStyle(button.querySelector('polygon.game-map__hit')!);
+      expect(hit.fill).toBe('none');
+      expect(hit.stroke).toBe('none');
+      expect(hit.pointerEvents).toBe('visible'); // `visible`: recibe el puntero aunque no se pinte
+    }
+    // El rótulo de zona es texto del lienzo: de `text-muted` a 500, sin caja, con un halo de papel de 5 px.
+    const label = map.querySelector<SVGTextElement>('svg.game-map__zone-labels text.game-map__zone-label')!;
+    expect(getComputedStyle(label).fill).toBe(computed('var(--text-muted)'));
+    expect(getComputedStyle(label).fontWeight).toBe('500');
+    expect(getComputedStyle(label).stroke).toBe(computed('var(--background)'));
+    expect(getComputedStyle(label).strokeWidth).toBe('5px');
     for (const tag of map.querySelectorAll('.game-map__tag')) expect(getComputedStyle(tag).color).toBe(computed('var(--text)'));
     expect(map.querySelectorAll('img, image, .leaflet-container')).toHaveLength(0);
   });
@@ -203,8 +232,8 @@ describe.each(THEMES)('mapa propio en el tema %s', (theme) => {
     expect(scale.textContent).toMatch(/^\d+ (km|m)$/);
     expect(scale.getBoundingClientRect().width).toBeGreaterThan(20);
     const box = map.getBoundingClientRect();
-    const zone = map.querySelector<HTMLElement>('.game-map__label--zone')!;
-    expect(zone.textContent).toMatch(/^Zona [0-9a-f]{4} · 3 Ápices$/);
+    const zone = map.querySelector<SVGTextElement>('text.game-map__zone-label')!;
+    expect(zone.textContent).toMatch(/^Zona [0-9A-F]{4} · 3 Ápices$/);
     for (const [index, [name, axes]] of [['Huerta', 'alimento y agua'], ['Cocina', 'agua'], ['Panel solar', 'energía']].entries()) {
       const button = cellOf(map, name!);
       expect(button, name).toBeDefined();
@@ -213,7 +242,7 @@ describe.each(THEMES)('mapa propio en el tema %s', (theme) => {
       const tag = button.querySelector<HTMLElement>('.game-map__tag')!;
       expect(tag.textContent).toBe(name);
       // El rótulo aparece al apuntar la celda y, con papel de fondo, queda dentro del lienzo.
-      await userEvent.hover(button.querySelector('.game-map__hex')!);
+      await userEvent.hover(button.querySelector('polygon.game-map__hit')!);
       const area = tag.getBoundingClientRect();
       expect(area.width, `${index}`).toBeGreaterThan(0);
       expect(area.left).toBeGreaterThanOrEqual(box.left);
@@ -234,16 +263,23 @@ describe.each(THEMES)('mapa propio en el tema %s', (theme) => {
     }
   });
 
-  it('RNF-1 (021), RNF-1 (002): con colores forzados el teselado, las celdas, los rótulos y el lienzo usan los colores del sistema', async () => {
+  it('RNF-1 (021), RNF-1 (002): con colores forzados la trama, los anillos, los discos, los rótulos y el lienzo usan los colores del sistema', async () => {
     document.documentElement.dataset['theme'] = theme;
     await forcedColors(true);
     expect(matchMedia('(forced-colors: active)').matches).toBe(true);
+    await parkPointer();
     const { map } = await mount(BLOCK);
-    expect(getComputedStyle(map.querySelector('path.game-map__tessellation')!).stroke).toBe(computed('GrayText'));
-    expect(getComputedStyle(map.querySelector('.game-map__hex')!).stroke).toBe(computed('CanvasText'));
-    const label = map.querySelector<HTMLElement>('.game-map__label--zone')!;
-    expect(getComputedStyle(label).backgroundColor).toBe(computed('Canvas'));
-    expect(getComputedStyle(label).color).toBe(computed('CanvasText'));
+    expect(getComputedStyle(map.querySelector('circle.game-map__dot')!).fill).toBe(computed('GrayText'));
+    expect(getComputedStyle(map.querySelector('circle.game-map__zone-ring')!).stroke).toBe(computed('GrayText'));
+    expect(getComputedStyle(map.querySelector('circle.game-map__disc')!).stroke).toBe(computed('CanvasText'));
+    const label = map.querySelector<SVGTextElement>('text.game-map__zone-label')!;
+    expect(getComputedStyle(label).fill).toBe(computed('CanvasText'));
+    expect(getComputedStyle(label).stroke).toBe(computed('Canvas'));
+    // La zona marcada (aquí, la del Ápice apuntado) lleva el anillo y el rótulo en tinta del sistema, no en el token `text`.
+    await userEvent.hover(map.querySelector('polygon.game-map__hit')!);
+    await waitFor(() => map.querySelector('text.game-map__zone-label[data-marked="true"]'));
+    expect(getComputedStyle(map.querySelector('text.game-map__zone-label[data-marked="true"]')!).fill).toBe(computed('CanvasText'));
+    expect(getComputedStyle(map.querySelector('circle.game-map__zone-ring[data-marked="true"]')!).stroke).toBe(computed('CanvasText'));
     expect(getComputedStyle(map).borderTopColor).toBe(computed('CanvasText'));
   });
 });
@@ -307,10 +343,11 @@ describe('moverse por el mapa', () => {
     const first = document.activeElement as HTMLElement;
     expect(first.classList.contains('game-map__apice')).toBe(true);
     expect(first.matches(':focus-visible')).toBe(true);
-    // El foco se ve: un contorno de 3 px en el token `focus`, a su distancia.
-    expect(getComputedStyle(first).outlineColor).toBe(computed('var(--focus)'));
-    expect(getComputedStyle(first).outlineStyle).toBe('solid');
-    expect(parseFloat(getComputedStyle(first).outlineWidth)).toBeGreaterThanOrEqual(3);
+    // El foco se ve: el anillo del disco, de 3 px en el token `focus` (la caja del hexágono no lleva contorno); solo el enfocado lo muestra.
+    expectMapCellFocusRing(first, computed('var(--focus)'));
+    for (const other of cells(map).filter((cell) => cell !== first)) {
+      expect(getComputedStyle(other.querySelector('circle.game-map__focus-ring')!).display).toBe('none');
+    }
     const reached = new Set([first.getAttribute('aria-label')]);
     for (const key of ['{ArrowRight}', '{ArrowDown}', '{ArrowLeft}', '{ArrowUp}']) {
       await userEvent.keyboard(key);

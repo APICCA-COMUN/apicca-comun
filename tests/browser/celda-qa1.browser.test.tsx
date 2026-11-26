@@ -176,10 +176,18 @@ describe('QA celda 1 · 4: el Ápice elegido', () => {
     expect(bench!.querySelector('.game-map__ring')).toBeNull();
     const chosen = bench!.querySelector<HTMLElement>('.game-map__apice[aria-pressed="true"]')!;
     expect(chosen).not.toBeNull();
-    const hex = chosen.querySelector('.game-map__hex')!;
-    expect(Number.parseFloat(getComputedStyle(hex).strokeWidth)).toBe(4);
-    const other = bench!.querySelector('.game-map__apice[aria-pressed="false"] .game-map__hex')!;
-    expect(Number.parseFloat(getComputedStyle(other).strokeWidth)).toBeLessThan(4);
+    // La marca es un círculo de tinta de 4 px sobre el borde del disco; el disco conserva su contorno de 2 px (no hay doble anillo).
+    const marks = chosen.querySelectorAll('circle.game-map__mark');
+    expect(marks).toHaveLength(1);
+    const mark = getComputedStyle(marks[0]!);
+    expect(Number.parseFloat(mark.strokeWidth)).toBe(4);
+    expect(mark.stroke).toBe(getComputedStyle(document.body).color);
+    expect(mark.fill).toBe('none');
+    expect(Number.parseFloat(getComputedStyle(chosen.querySelector('circle.game-map__disc')!).strokeWidth)).toBeLessThan(4);
+    // El que no está elegido no lleva marca: su contorno es solo el del disco.
+    const other = bench!.querySelector('.game-map__apice[aria-pressed="false"]')!;
+    expect(other.querySelector('circle.game-map__mark')).toBeNull();
+    expect(Number.parseFloat(getComputedStyle(other.querySelector('circle.game-map__disc')!).strokeWidth)).toBeLessThan(4);
   });
 });
 

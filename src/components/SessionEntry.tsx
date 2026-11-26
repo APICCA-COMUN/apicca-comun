@@ -2,12 +2,13 @@
 // cabecera de las páginas de texto y en la barra del mapa. Sin sesión, «Entrar»; con sesión, la inicial, el nombre de
 // usuario y el rol, que llevan a «Lo mío» (`/?mio=1`); con la cuenta suspendida, una figura que lleva a los Ápices, donde
 // está el aviso de suspensión.
-// «E3 · Celda» (24-11-2026, Propuesta del asistente): la inicial va dentro de una celda hexagonal de contorno de tinta,
-// sin relleno, y «Entrar» es un enlace de texto (`.c-enlace`), sin caja.
+// «E3 · Celda» (24-11-2026, Propuesta del asistente): la inicial va dentro de una celda de contorno de tinta, sin relleno, y
+// «Entrar» es un enlace de texto (`.c-enlace`), sin caja. Forma redonda (25-11-2026): la celda de la cuenta pasa de hexágono a
+// círculo de contorno de tinta de 2 px. Es Propuesta del asistente: el sistema «APICCA · Mapa» v2 no dibuja la cuenta (la
+// `Cabecera` de su referencia no la trae), así que sigue la regla de la forma redonda de todo lo que fue celda.
 import type { Role } from '../../shared/domain/accounts';
 import { Link } from '../app/router';
 import { useSession } from '../app/session';
-import { celdaAlto, celdaPuntos } from './Celda';
 
 /** Nombre del rol tal como lo ve la persona (RF-15 (021) · 15.3). */
 export function roleLabel(role: Role): string {
@@ -16,13 +17,15 @@ export function roleLabel(role: Role): string {
 
 const ANCHO_CELDA = 44;
 
-/** La celda de la cuenta: hexágono de contorno de tinta con la inicial centrada (decorativa; el nombre lo da el enlace). */
+/** El grosor del contorno de la celda de la cuenta (`--stroke-outline`): el círculo se mete media línea para que el SVG no lo recorte. */
+const GROSOR_CELDA = 2;
+
+/** La celda de la cuenta: círculo de contorno de tinta con la inicial centrada (decorativa; el nombre lo da el enlace). */
 function CeldaCuenta({ inicial }: { inicial: string }) {
-  const alto = celdaAlto(ANCHO_CELDA);
   return (
     <span className="account-celda" aria-hidden="true">
-      <svg className="account-celda__forma" width={ANCHO_CELDA} height={alto} viewBox={`0 0 ${ANCHO_CELDA} ${alto.toFixed(1)}`} focusable="false">
-        <polygon points={celdaPuntos(ANCHO_CELDA, 2)} />
+      <svg className="account-celda__forma" width={ANCHO_CELDA} height={ANCHO_CELDA} viewBox={`0 0 ${ANCHO_CELDA} ${ANCHO_CELDA}`} focusable="false">
+        <circle cx={ANCHO_CELDA / 2} cy={ANCHO_CELDA / 2} r={ANCHO_CELDA / 2 - GROSOR_CELDA / 2} />
       </svg>
       <span className="account-celda__letra">{inicial}</span>
     </span>

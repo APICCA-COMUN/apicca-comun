@@ -143,7 +143,7 @@ describe.each([
     expect(inside(box, map)).toBe(true);
     expect(apart(box, tourCard)).toBe(true);
     // El nombre aparece al apuntar la celda (fuera de ella, con papel de fondo) y también queda dentro del lienzo.
-    await userEvent.hover(target.querySelector('.game-map__hex')!);
+    await userEvent.hover(target.querySelector('polygon.game-map__hit')!);
     const label = target.querySelector<HTMLElement>('.game-map__tag')!;
     expect(label.textContent!.length).toBeGreaterThan(0);
     // Apuntar la celda desplaza la página hasta ella: el lienzo y la tarjeta se miden de nuevo, en el mismo desplazamiento.

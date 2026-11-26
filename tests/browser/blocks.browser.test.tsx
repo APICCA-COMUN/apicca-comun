@@ -21,6 +21,7 @@ import { contrastRatio, hexToRgb, THEMES, TOKENS, type ThemeName, type TokenName
 import { App } from '../../src/App';
 import { SessionProvider } from '../../src/app/session';
 import { firebaseSessionSource } from '../../src/data/sessionSource';
+import { expectMapCellFocusRing, isMapCell } from './map-focus';
 import { signInAs, signOutNow } from './session';
 import { APICE_IDS, AUTHOR, FACILITATOR, LONG_APICE_ID, LONG_NAME, LONG_USERNAME } from './seed-data';
 
@@ -268,6 +269,12 @@ describe.each(THEMES)('bloques en el tema %s', (theme) => {
       const active = document.activeElement;
       if (active === null || active === document.body || seen.has(active) || !host!.contains(active)) break;
       seen.add(active);
+      // Excepción de la forma redonda: la celda del mapa (`.game-map__cell`) mide la caja del hexágono H3 y no lleva contorno de caja
+      // (`outline: none`); su foco es el anillo de 3 px del disco (`circle.game-map__focus-ring`), que sí se comprueba aquí.
+      if (isMapCell(active)) {
+        expectMapCellFocusRing(active, focus);
+        continue;
+      }
       const style = getComputedStyle(active);
       expect(active.matches(':focus-visible')).toBe(true);
       expect(style.outlineStyle, active.outerHTML.slice(0, 80)).not.toBe('none');

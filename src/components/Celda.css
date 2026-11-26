@@ -1,4 +1,4 @@
-/* «E3 · Celda»: la celda hexagonal (Celda.tsx). Solo tokens; sin sombras. */
+/* «E3 · Celda» en forma redonda (sistema «APICCA · Mapa» v2, 25-11-2026): la celda es un disco (Celda.tsx). Solo tokens; sin sombras. */
 
 .celda {
   position: relative;
@@ -38,8 +38,46 @@
   stroke-linejoin: miter;
 }
 
+/* Disco apagado por un filtro: papel, patrón y contorno en trama (`disco` con `apagado` del sistema). */
+.celda__disco--apagado .superficie__franja .superficie__fondo {
+  fill: var(--background);
+}
+
+.celda__disco--apagado .superficie__franja .superficie__glifos {
+  fill: var(--trama);
+}
+
+.celda__disco--apagado .superficie__franja .superficie__ecos {
+  stroke: var(--trama);
+}
+
+.celda__disco--apagado .celda__contorno {
+  stroke: var(--trama);
+}
+
+/* El disco del «+N» y de los grupos (`discoMas`): papel con contorno de 2 px en tinta y el número en tinta. */
+.celda__mas-disco {
+  fill: var(--surface);
+  stroke: var(--text);
+  stroke-width: var(--stroke-outline);
+}
+
+.celda__mas-texto {
+  fill: var(--text);
+  font-weight: 700;
+}
+
 @media (forced-colors: active) {
   .celda__contorno {
     stroke: CanvasText;
+  }
+
+  .celda__mas-disco {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+
+  .celda__mas-texto {
+    fill: CanvasText;
   }
 }

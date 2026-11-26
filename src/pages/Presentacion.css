@@ -1,5 +1,6 @@
-/* Presentación previa al lanzamiento (25-11-2026, Propuesta del asistente), en «E3 · Celda»: la única forma es la celda y
-   lo demás son las cuatro piezas (celda, rótulo, filete y texto), sin cajas. Solo tokens; radio 0, sin sombras ni
+/* Presentación previa al lanzamiento (25-11-2026, Propuesta del asistente), en «E3 · Celda» y su forma redonda (sistema
+   «APICCA · Mapa» v2): la única forma es la celda, un disco, y lo demás son las cuatro piezas (celda, rótulo, filete y
+   texto), sin cajas. Solo tokens; radio 0, sin sombras ni
    degradados. Las líneas son horizontales salvo el Arco. La portada repite el Inicio: columna a la izquierda (desde 900 px)
    y el campo de muestra a la derecha; en un teléfono, una sola columna. */
 
@@ -127,9 +128,14 @@ main.presentacion {
   gap: 12px;
 }
 
-/* La leyenda empieza en el borde del filete: los botones de 64 px centran su celda de 40. */
+/* La leyenda empieza en el borde del filete: los botones de 64 px centran su disco de 40. El disco es redondo: la caja de su
+   celda mide lo mismo de alto que de ancho. */
 .presentacion__leyenda {
   margin-inline-start: -12px;
+}
+
+.presentacion__leyenda .leyenda-control__celda {
+  block-size: 40px;
 }
 
 /* En un teléfono los cinco ejes caben en una fila con botones de 56 px (área de toque de 56 × 48). */
@@ -164,33 +170,21 @@ main.presentacion {
   }
 }
 
-/* El dibujo del campo. La trama y el borde de zona no engordan al escalar el dibujo. */
-.presentacion__trama {
+/* El dibujo del campo, en la forma redonda del sistema: un punto de trama por celda vacía y un anillo envolvente por zona
+   (1,5 px en trama, `--stroke-ring`), con cruce libre entre los de zonas vecinas. El anillo no engorda al escalar el dibujo. */
+.presentacion__punto {
+  fill: var(--trama);
+}
+
+.presentacion__anillo {
   fill: none;
   stroke: var(--trama);
-  stroke-width: var(--stroke-divider);
-  stroke-linejoin: miter;
+  stroke-width: var(--stroke-ring);
   vector-effect: non-scaling-stroke;
 }
 
-.presentacion__zona {
-  fill: none;
-  stroke: var(--text);
-  stroke-width: var(--stroke-outline);
-  stroke-linejoin: miter;
-  vector-effect: non-scaling-stroke;
-}
-
-/* Apagado: la misma celda, sin su color, como en el mapa (`.game-map__apice[data-off='true']`). */
-.presentacion__apice[data-off='true'] {
-  --axis-agua-fill: var(--background);
-  --axis-alimento-fill: var(--background);
-  --axis-cobijo-fill: var(--background);
-  --axis-energia-fill: var(--background);
-  --axis-comunicacion-fill: var(--background);
-  --glifo-sobre-eje: var(--trama);
-  --contorno-superficie: var(--trama);
-}
+/* Apagado: el mismo disco, sin su color (papel, patrón y contorno en trama): lo pinta `DiscoSuperficie` con `apagado`, como en
+   el mapa (`.celda__disco--apagado`). */
 
 .presentacion__arco-halo,
 .presentacion__arco-trazo {
@@ -215,10 +209,11 @@ main.presentacion {
   fill: var(--text);
 }
 
-/* Movimiento, solo si la persona no pidió reducirlo y siempre por debajo de 5 s: las zonas y los Ápices aparecen de dentro
+/* Movimiento, solo si la persona no pidió reducirlo y siempre por debajo de 5 s: los puntos, los anillos y los Ápices aparecen de dentro
    hacia fuera, y el Arco se dibuja tramo a tramo; al cambiar de eje, el color se apaga en 200 ms y el Arco nuevo se dibuja. */
 @media (prefers-reduced-motion: no-preference) {
-  .presentacion__zona,
+  .presentacion__punto,
+  .presentacion__anillo,
   .presentacion__apice {
     animation: presentacion-aparecer 420ms ease-out both;
     animation-delay: calc(var(--i, 0) * 50ms);
@@ -418,11 +413,10 @@ h2.presentacion__rotulo {
   border-block-start: var(--stroke-divider) solid var(--trama);
 }
 
-.presentacion__paso-cifra {
-  color: var(--background);
-  font-size: var(--type-label-size);
-  line-height: 1;
-  font-weight: 800;
+/* El disco del paso es un SVG de 44 px (`DiscoMas`): papel con contorno de tinta y la cifra en tinta. */
+.presentacion__paso-disco {
+  display: block;
+  overflow: visible;
 }
 
 .presentacion__paso-titulo {
@@ -442,7 +436,7 @@ h2.presentacion__rotulo {
   }
 }
 
-/* Cierre: la frase de la documentación, grande, y los cinco ejes en una tira de celdas que encajan. */
+/* Cierre: la frase de la documentación, grande, y los cinco ejes en una tira de discos que encajan como celdas. */
 .presentacion__cierre {
   display: flex;
   flex-direction: column;
@@ -460,25 +454,29 @@ h2.presentacion__rotulo {
 
 .presentacion__firma {
   display: flex;
-  padding-block-end: 21px;
+  padding-block-end: 26px;
 }
 
-/* Celdas de 48 px de punta plana: cada una entra 12 px en la anterior y las pares bajan media celda, como en el mapa. */
+/* Discos de 48 px en celdas H3 de radio 30 (el disco es 0,8 R): vecinas a √3 R = 52 px, así que cada una avanza 45 px (entra 3 px
+   en la caja de la anterior) y las pares bajan 26 px, como en el mapa. Los discos no se tocan. */
 .presentacion__firma > .celda + .celda {
-  margin-inline-start: -12px;
+  margin-inline-start: -3px;
 }
 
 .presentacion__firma > .celda:nth-child(even) {
-  transform: translateY(20.8px);
+  transform: translateY(26px);
 }
 
-/* Colores forzados: la trama, las zonas y el Arco toman los colores del sistema. */
+/* Colores forzados: los puntos y los anillos van en GrayText, como en el sistema; el Arco y los discos, en CanvasText. */
 @media (forced-colors: active) {
-  .presentacion__trama {
+  .presentacion__punto {
+    fill: GrayText;
+  }
+
+  .presentacion__anillo {
     stroke: GrayText;
   }
 
-  .presentacion__zona,
   .presentacion__arco-trazo {
     stroke: CanvasText;
   }
@@ -493,16 +491,6 @@ h2.presentacion__rotulo {
 
   .presentacion__arco-disco-halo {
     fill: Canvas;
-  }
-
-  /* La cifra va sin ajuste del sistema (sin rectángulo de fondo que la tape), en Canvas sobre la celda en CanvasText. */
-  .presentacion__paso-celda .celda__poligono {
-    fill: CanvasText;
-  }
-
-  .presentacion__paso-cifra {
-    forced-color-adjust: none;
-    color: Canvas;
   }
 
   /* Los ejes no elegidos de la leyenda conservan la forma de su celda. */

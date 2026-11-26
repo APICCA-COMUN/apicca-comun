@@ -3,16 +3,21 @@
 // jsdom no mide: el lienzo usa su ventana de respaldo, de 960 × 560 px.
 // T-13 (024) · RF-3 (024), D-T3 (024): el recorrido mueve el mapa (prop `focus`).
 // T-14 (024) · RF-4 (024), D-T5 (024): abrir una Acción Común encuadra sus Ápices.
+// Forma redonda (sistema «APICCA · Mapa» v2, 25-11-2026; RF-4 (021) · 4.3): discos, anillos de zona, puntos de la trama,
+// rótulos de zona en SVG, zona marcada, `cellRadius` y el contrato `onAnchor({x, y, r})`.
+import fs from 'node:fs';
+import path from 'node:path';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MAP_LIMIT } from '../../shared/domain/discovery';
+import { MAP_CELL } from '../../shared/domain/identity/tokens';
 import type { Location } from '../../shared/domain/location';
 import type { ListedApice } from '../data/apices';
 import { blockNesting, expectBlocks } from '../testing/expectBlocks';
 import { listed } from '../testing/listDoubles';
 import { layoutMap, type MapApice, type MapSpot } from '../../shared/domain/hexmap';
 import { rectsOverlap } from '../../shared/domain/mapPaths';
-import { GameMap, labelAreas, planLabels, type MapPath } from './GameMap';
+import { GameMap, labelAreas, planLabels, type MapAnchor, type MapPath } from './GameMap';
 
 const zone = (cell: string, lat: number, lng: number): Location => ({ lat, lng, precision: 'approximate', zone: { cell, lat, lng } });
 /** Zonas reales de resolución 7: el centro de Bogotá, Chapinero y Medellín. */
@@ -35,6 +40,13 @@ const cells = () => [...map().querySelectorAll<HTMLButtonElement>('button.game-m
 const named = (name: string) => screen.getByRole('button', { name });
 const leftOf = (button: HTMLElement) => parseFloat(button.style.left);
 const topOf = (button: HTMLElement) => parseFloat(button.style.top);
+const field = () => map().querySelector<SVGSVGElement>('svg.game-map__ground.game-map__field')!;
+const markedRings = () => [...field().querySelectorAll('circle.game-map__zone-ring[data-marked="true"]')];
+const zoneLabels = () => [...map().querySelectorAll<SVGTextElement>('svg.game-map__zone-labels text.game-map__zone-label')];
+const num = (element: Element, attribute: string) => Number(element.getAttribute(attribute));
+/** Las celdas del nivel cercano, como las calcula el dominio. */
+const spotsOf = (items: readonly ListedApice[], radius: number = MAP_CELL.radius): MapSpot[] =>
+  layoutMap(items.map((item) => ({ id: item.id, location: item.location })), 0, undefined, radius).blocks.flatMap((block) => block.spots);
 
 describe('GameMap · mapa propio', () => {
   it('RF-4 (021) · 4.1, 4.2: se dibuja con formas propias, sin teselas, sin imágenes y sin nada que pida datos a otro sitio', () => {
@@ -48,26 +60,56 @@ describe('GameMap · mapa propio', () => {
     }
   });
 
-  it('RF-4 (021) · 4.1: la trama solo cubre las zonas, y cada zona lleva su borde y su rótulo', () => {
+  it('RF-4 (021) · 4.1, sistema v2: la trama es un punto por celda vacía, cada zona lleva su anillo y su rótulo, y alejado no hay trama', () => {
     const { container } = show(inZone(3, CENTRO));
-    const ground = container.querySelector('svg.game-map__ground')!;
-    expect(ground.querySelector('path.game-map__tessellation')!.getAttribute('d')!.length).toBeGreaterThan(100);
-    // La trama solo existe en el nivel cercano y bajo las zonas: en los demás niveles no hay.
-    const trama = ground.querySelector('path.game-map__tessellation')!;
-    expect(trama.getAttribute('d')).toMatch(/^M/);
+    expect(field().getAttribute('aria-hidden')).toBe('true');
+    // Tres Ápices en una zona de siete celdas: cuatro puntos de 2,4 px de radio.
+    const dots = [...field().querySelectorAll('circle.game-map__dot')];
+    expect(dots).toHaveLength(4);
+    for (const dot of dots) expect(num(dot, 'r')).toBe(MAP_CELL.dot);
+    const rings = [...field().querySelectorAll('circle.game-map__zone-ring')];
+    expect(rings).toHaveLength(1);
+    expect(markedRings()).toHaveLength(0);
+    // Ni el teselado ni el borde de zona de antes.
+    expect(container.querySelector('.game-map__tessellation, .game-map__zone-outline, .game-map__outlines, .game-map__hex, .game-map__count')).toBeNull();
+    // El grupo de la zona se llama como su rótulo, que va en su capa SVG y no dentro del grupo.
+    const group = screen.getByRole('group', { name: /^Zona [0-9A-F]{4} · 3 Ápices$/ });
+    expect(group.querySelector('.game-map__label--zone')).toBeNull();
+    expect(zoneLabels().map((label) => label.textContent)).toEqual([group.getAttribute('aria-label')]);
     fireEvent.click(named('Alejar'));
-    expect(container.querySelector('path.game-map__tessellation')?.getAttribute('d') ?? '').toBe('');
+    expect(map().querySelectorAll('circle.game-map__dot, circle.game-map__zone-ring, text.game-map__zone-label')).toHaveLength(0);
     fireEvent.click(named('Alejar'));
-    expect(container.querySelector('path.game-map__tessellation')?.getAttribute('d') ?? '').toBe('');
-    fireEvent.click(named('Acercar'));
-    fireEvent.click(named('Acercar'));
-    // El borde de zona va en su propia capa, encima de las celdas.
-    const outlines = container.querySelector('svg.game-map__outlines')!;
-    expect(outlines.querySelectorAll('.game-map__zone-outline')).toHaveLength(1);
-    const outline = outlines.querySelector('.game-map__zone-outline')!.getAttribute('points')!.trim().split(' ');
-    expect(outline).toHaveLength(18);
-    const group = screen.getByRole('group', { name: /^Zona [0-9A-F]{4}$/i });
-    expect(group.querySelector('.game-map__label--zone')!.textContent).toMatch(/^Zona [0-9a-f]{4} · \d+ Ápices?$/);
+    expect(map().querySelectorAll('circle.game-map__dot, circle.game-map__zone-ring, text.game-map__zone-label')).toHaveLength(0);
+  });
+
+  it('sistema v2: el anillo de la zona envuelve sus discos con 3 px de aire o más', () => {
+    const items = inZone(5, CENTRO);
+    show(items);
+    const ring = field().querySelector('circle.game-map__zone-ring')!;
+    const [cx, cy, r] = [num(ring, 'cx'), num(ring, 'cy'), num(ring, 'r')];
+    for (const button of cells()) {
+      const disc = button.querySelector('circle.game-map__disc')!;
+      // El contorno va a 1 px por dentro del borde del disco.
+      const reach = Math.hypot(num(disc, 'cx') - cx, num(disc, 'cy') - cy) + num(disc, 'r') + 1;
+      expect(r - reach).toBeGreaterThanOrEqual(3 - 0.2);
+    }
+  });
+
+  it('sistema v2: las capas van en orden: campo, Arcos apagados, celdas, rótulos de zona y Arcos vivos', () => {
+    const items = [...inZone(2, CENTRO), listed(3, { location: VECINA })];
+    show(items, { paths: [{ id: 'c1', title: 'Agua lluvia', closed: false, apiceIds: ['a1', 'a2', 'a3'] }], focus: { token: 1, ids: ['a1', 'a2', 'a3'] } });
+    const order = [...world().querySelectorAll('svg.game-map__ground, button.game-map__apice')];
+    const at = (selector: string) => order.findIndex((element) => element.matches(selector));
+    const firstCell = at('button.game-map__apice');
+    const lastCell = order.length - 1 - [...order].reverse().findIndex((element) => element.matches('button.game-map__apice'));
+    expect(at('svg.game-map__field')).toBe(0);
+    expect(at('svg.game-map__arcs[data-layer="off"]')).toBe(1);
+    expect(firstCell).toBeGreaterThan(1);
+    expect(at('svg.game-map__zone-labels')).toBeGreaterThan(lastCell);
+    expect(at('svg.game-map__arcs[data-layer="live"]')).toBeGreaterThan(at('svg.game-map__zone-labels'));
+    for (const selector of ['svg.game-map__field', 'svg.game-map__zone-labels']) {
+      expect(world().querySelector(selector)!.getAttribute('aria-hidden')).toBe('true');
+    }
   });
 
   it('RF-4 (021) · 4.3: muestra el norte arriba y una escala de distancia', () => {
@@ -93,8 +135,34 @@ describe('GameMap · mapa propio', () => {
     for (const button of cells()) {
       // El nombre no va dentro del dibujo: el patrón queda limpio (RF-4 (021) · 4.4).
       expect(button.querySelector('svg')!.querySelector('text')).toBeNull();
-      expect(button.querySelector('svg .game-map__hex')).not.toBeNull();
+      expect(button.querySelector('svg .game-map__disc')).not.toBeNull();
     }
+  });
+
+  it('sistema v2: cada celda es un disco de 0,8 R con su contorno, su anillo de foco a 4,5 px y el hexágono H3 entero como área de toque', () => {
+    const items = inZone(3, CENTRO);
+    show(items);
+    const spots = spotsOf(items);
+    for (const button of cells()) {
+      const spot = spots.find((candidate) => button.getAttribute('aria-label')!.startsWith(`Ápice ${candidate.id.slice(1)},`))!;
+      expect(Math.abs(spot.disc - 0.8 * MAP_CELL.radius)).toBeLessThan(1.5);
+      expect(button.querySelector('.celda__disco')).not.toBeNull();
+      const disc = button.querySelector('circle.game-map__disc')!;
+      expect(num(disc, 'cx')).toBeCloseTo(spot.x, 0);
+      expect(num(disc, 'cy')).toBeCloseTo(spot.y, 0);
+      expect(num(disc, 'r')).toBeCloseTo(spot.disc - 1, 0);
+      expect(num(button.querySelector('circle.game-map__focus-ring')!, 'r')).toBeCloseTo(spot.disc + MAP_CELL.focusGap, 0);
+      const hit = button.querySelector('polygon.game-map__hit')!;
+      expect(hit.getAttribute('points')!.trim().split(' ')).toHaveLength(6);
+      // Sin elegir, no lleva marca.
+      expect(button.querySelector('.game-map__mark')).toBeNull();
+    }
+  });
+
+  it('sistema v2: el disco apagado va en trama (`DiscoSuperficie` con `apagado`)', () => {
+    show(inZone(2, CENTRO), { dimmedIds: new Set(['a1']) });
+    expect(named('Ápice 1, agua, Idea').querySelector('.celda__disco--apagado')).not.toBeNull();
+    expect(named('Ápice 2, agua, Idea').querySelector('.celda__disco--apagado')).toBeNull();
   });
 
   it('cada celda lleva su superficie de patrón: un Ápice de varios ejes va en franjas verticales, una por eje', () => {
@@ -115,13 +183,22 @@ describe('GameMap · mapa propio', () => {
     );
   });
 
-  it('el Ápice elegido ya no lleva el doble anillo de P1: su estado es aria-pressed (contorno de 4 px en la hoja de estilos)', () => {
-    show(inZone(3, CENTRO), { selectedId: 'a2' });
+  it('el Ápice elegido ya no lleva el doble anillo de P1: su estado es aria-pressed y la marca de 4 px a 0,8 R − 2', () => {
+    const items = inZone(3, CENTRO);
+    show(items, { selectedId: 'a2' });
     const [one, two] = [named('Ápice 1, agua, Idea'), named('Ápice 2, agua, Idea')];
     expect(two.querySelectorAll('.game-map__ring')).toHaveLength(0);
     expect(one.querySelectorAll('.game-map__ring')).toHaveLength(0);
     expect(two.getAttribute('aria-pressed')).toBe('true');
     expect(one.getAttribute('aria-pressed')).toBe('false');
+    const spot = spotsOf(items).find((candidate) => candidate.id === 'a2')!;
+    expect(num(two.querySelector('circle.game-map__mark')!, 'r')).toBeCloseTo(spot.disc - 2, 0);
+    expect(one.querySelector('.game-map__mark')).toBeNull();
+  });
+
+  it('D-T31 (021): los marcados en «Conectar» también llevan la marca', () => {
+    show(inZone(3, CENTRO), { chosenIds: new Set(['a1', 'a3']) });
+    expect(cells().map((button) => button.querySelector('.game-map__mark') !== null)).toEqual([true, false, true]);
   });
 
   it('RF-3 (003) · 3.1, 3.3, RF-6 (002) · 6.1: todo control del mapa es un bloque y ningún bloque va dentro de otro', () => {
@@ -157,13 +234,167 @@ describe('GameMap · zonas', () => {
     expect(cells()).toHaveLength(6);
     const more = named('3 Ápices más en esta zona');
     expect(more.textContent).toBe('+3');
+    // El «+N» es un disco de papel con su número (`DiscoMas`), del tamaño máx(14, 20 R / 46), su anillo de foco y su hexágono.
+    expect(more.querySelector('.celda__mas-disco')).not.toBeNull();
+    expect(num(more.querySelector('text.celda__mas-texto')!, 'font-size')).toBe(20);
+    expect(more.querySelector('circle.game-map__focus-ring')).not.toBeNull();
+    expect(more.querySelector('polygon.game-map__hit')!.getAttribute('points')!.trim().split(' ')).toHaveLength(6);
     expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(more);
     const dialog = screen.getByRole('dialog', { name: 'Ápices de esta zona' });
     expect(within(dialog).getAllByRole('listitem')).toHaveLength(9);
+    // Propuesta del asistente: cada fila lleva el disco de la celda de 48 px de antes, 44 px de diámetro.
+    expect(dialog.querySelector('svg.celda-superficie')!.getAttribute('width')).toBe('44');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Ápice 9, agua, Idea' }));
     expect(onSelect).toHaveBeenCalledWith('a9');
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('GameMap · zona marcada (sistema v2)', () => {
+  const items = [...inZone(3, CENTRO), listed(4, { location: VECINA })];
+  const ringOf = (apice: string) => {
+    const spot = spotsOf(items).find((candidate) => candidate.id === apice)!;
+    const block = layoutMap(items.map((item) => ({ id: item.id, location: item.location })), 0).blocks.find((candidate) => candidate.ids.includes(apice))!;
+    return { spot, block };
+  };
+  /** Hay un solo anillo en tinta y va en el centro de la zona (el SVG redondea a décimas). */
+  const expectMarkedAt = (block: { x: number; y: number }) => {
+    const rings = markedRings();
+    expect(rings).toHaveLength(1);
+    expect(num(rings[0]!, 'cx')).toBeCloseTo(block.x, 0);
+    expect(num(rings[0]!, 'cy')).toBeCloseTo(block.y, 0);
+  };
+  /** jsdom no sabe de `:focus-visible`: la celda lo dice como si el foco hubiera llegado con el teclado. */
+  const fromKeyboard = (element: HTMLElement) => {
+    const matches = Element.prototype.matches;
+    vi.spyOn(element, 'matches').mockImplementation((selector: string) => selector === ':focus-visible' || matches.call(element, selector));
+  };
+  const markedLabels = () => zoneLabels().filter((label) => label.getAttribute('data-marked') === 'true').map((label) => label.textContent);
+
+  it('la del Ápice elegido lleva el anillo en tinta, dibujado al final, y su rótulo marcado', () => {
+    show(items, { selectedId: 'a4' });
+    const { block } = ringOf('a4');
+    expectMarkedAt(block);
+    expect(field().lastElementChild!.getAttribute('data-marked')).toBe('true');
+    expect(markedLabels()).toEqual(['Zona ' + block.code.toUpperCase() + ' · 1 Ápice']);
+    // El rótulo marcado va al final, encima de los demás.
+    expect(zoneLabels().at(-1)!.getAttribute('data-marked')).toBe('true');
+  });
+
+  it('la de la celda bajo el puntero, mientras el puntero esté encima', () => {
+    show(items);
+    expect(markedRings()).toHaveLength(0);
+    const target = named('Ápice 2, agua, Idea');
+    fireEvent.pointerEnter(target);
+    const { block } = ringOf('a2');
+    expectMarkedAt(block);
+    fireEvent.pointerLeave(target);
+    expect(markedRings()).toHaveLength(0);
+  });
+
+  it('la del «+N» bajo el puntero', () => {
+    show([...inZone(9, CENTRO), listed(20, { location: VECINA })]);
+    fireEvent.pointerEnter(named('3 Ápices más en esta zona'));
+    expect(markedRings()).toHaveLength(1);
+    expect(markedLabels()).toEqual([expect.stringMatching(/^Zona [0-9A-F]{4} · 9 Ápices$/)]);
+  });
+
+  it('el foco que llega con el puntero (sin `:focus-visible`) no marca la zona', () => {
+    show(items);
+    const target = named('Ápice 4, agua, Idea');
+    act(() => target.focus());
+    expect(markedRings()).toHaveLength(0);
+  });
+
+  it('la de la celda enfocada con el teclado, hasta que pierde el foco', () => {
+    show(items);
+    const target = named('Ápice 4, agua, Idea');
+    fromKeyboard(target);
+    act(() => target.focus());
+    const { block } = ringOf('a4');
+    expectMarkedAt(block);
+    act(() => target.blur());
+    expect(markedRings()).toHaveLength(0);
+  });
+
+  it('el elegido manda sobre el puntero', () => {
+    show(items, { selectedId: 'a4' });
+    fireEvent.pointerEnter(named('Ápice 1, agua, Idea'));
+    const { block } = ringOf('a4');
+    expectMarkedAt(block);
+  });
+
+  it('ninguna con una Acción Común elegida o con Ápices marcados en «Conectar»', () => {
+    const paths: MapPath[] = [{ id: 'c1', title: 'Agua lluvia', closed: false, apiceIds: ['a1', 'a4'] }];
+    const { unmount } = show(items, { paths, selectedPathId: 'c1' });
+    fireEvent.pointerEnter(named('Ápice 1, agua, Idea'));
+    expect(markedRings()).toHaveLength(0);
+    expect(markedLabels()).toEqual([]);
+    unmount();
+    show(items, { chosenIds: new Set(['a1']), selectedId: 'a1' });
+    fireEvent.pointerEnter(named('Ápice 2, agua, Idea'));
+    expect(markedRings()).toHaveLength(0);
+  });
+
+  it('al arrastrar, el puntero no marca zonas', () => {
+    show(items);
+    const target = named('Ápice 1, agua, Idea');
+    fireEvent.pointerDown(target, { pointerId: 1, button: 0, clientX: 200, clientY: 200 });
+    fireEvent.pointerMove(target, { pointerId: 1, clientX: 260, clientY: 230 });
+    fireEvent.pointerEnter(named('Ápice 2, agua, Idea'));
+    expect(markedRings()).toHaveLength(0);
+    fireEvent.pointerUp(target, { pointerId: 1, clientX: 260, clientY: 230 });
+  });
+});
+
+describe('GameMap · R de la celda (`cellRadius`)', () => {
+  const items = [...inZone(3, CENTRO), listed(4, { location: VECINA })];
+
+  it('RF-4 (021) · 4.3: en teléfono (R = 25,5) los discos miden 0,8 R y solo se ve el rótulo de la zona marcada', () => {
+    const { unmount } = show(items, { cellRadius: MAP_CELL.radiusPhone });
+    const spots = spotsOf(items, MAP_CELL.radiusPhone);
+    for (const button of cells()) {
+      const disc = button.querySelector('circle.game-map__disc')!;
+      expect(spots.some((spot) => Math.abs(num(disc, 'r') - (spot.disc - 1)) < 0.1)).toBe(true);
+      expect(num(disc, 'r') + 1).toBeLessThan(0.8 * MAP_CELL.radiusPhone + 1);
+    }
+    expect(zoneLabels()).toHaveLength(0);
+    unmount();
+    show(items, { cellRadius: MAP_CELL.radiusPhone, selectedId: 'a1' });
+    expect(zoneLabels()).toHaveLength(1);
+    expect(zoneLabels()[0]!.getAttribute('data-marked')).toBe('true');
+  });
+
+  it('con R = 46 se ven los rótulos de todas las zonas', () => {
+    show(items, { cellRadius: MAP_CELL.radius });
+    expect(zoneLabels()).toHaveLength(2);
+  });
+
+  it('cruzar el corte del teléfono vuelve al encuadre inicial, también al volver al R de antes', () => {
+    const view = (radius: number) => <GameMap items={items} selectedId={null} onSelect={() => {}} cellRadius={radius} />;
+    const { rerender } = render(view(MAP_CELL.radius));
+    const home = world().style.transform;
+    fireEvent.keyDown(map(), { key: 'ArrowRight' });
+    expect(world().style.transform).not.toBe(home);
+    rerender(view(MAP_CELL.radiusPhone));
+    const phoneHome = world().style.transform;
+    cleanup();
+    render(view(MAP_CELL.radiusPhone));
+    expect(world().style.transform).toBe(phoneHome);
+    cleanup();
+    const again = render(view(MAP_CELL.radius));
+    fireEvent.keyDown(map(), { key: 'ArrowRight' });
+    again.rerender(view(MAP_CELL.radiusPhone));
+    again.rerender(view(MAP_CELL.radius));
+    expect(world().style.transform).toBe(home);
+  });
+
+  it('sin `cellRadius`, el de la pantalla: sin `matchMedia` (jsdom), el de escritorio', () => {
+    show(items);
+    const spots = spotsOf(items);
+    const disc = cells()[0]!.querySelector('circle.game-map__disc')!;
+    expect(spots.some((spot) => Math.abs(num(disc, 'r') - (spot.disc - 1)) < 0.1)).toBe(true);
   });
 });
 
@@ -308,6 +539,8 @@ describe('GameMap · sin ubicación', () => {
         .map((button) => button.getAttribute('aria-label')),
     ).toEqual(['Ápice 1, agua, Idea', 'Ápice 2, agua, Idea']);
     expect(map().querySelectorAll('.game-map__terrain')).toHaveLength(1);
+    // Su rejilla también es de discos.
+    for (const button of within(terrain).getAllByRole('button')) expect(button.querySelector('circle.game-map__disc')).not.toBeNull();
     fireEvent.click(within(terrain).getByRole('button', { name: 'Ápice 2, agua, Idea' }));
     expect(onSelect).toHaveBeenCalledWith('a2');
   });
@@ -381,12 +614,12 @@ describe('GameMap · Acciones Comunes', () => {
     expect(screen.getByRole('button', { name: 'Acción Común: Agua lluvia' })).toBeTruthy();
   });
 
-  it('el Arco va sobre el borde de las zonas, bajo los rótulos y sin recibir el puntero', () => {
+  it('el Arco va sobre el campo de las zonas, bajo los rótulos y sin recibir el puntero', () => {
     const { container } = show(apart(), { paths: [path({ axis: 'agua' })], ...framed });
     const layers = [...container.querySelectorAll('.game-map__world > svg')];
-    const outlines = container.querySelector('svg.game-map__outlines')!;
+    const fieldLayer = container.querySelector('svg.game-map__field')!;
     const arcLayer = container.querySelector('svg.game-map__arcs')!;
-    expect(layers.indexOf(arcLayer)).toBeGreaterThan(layers.indexOf(outlines));
+    expect(layers.indexOf(arcLayer)).toBeGreaterThan(layers.indexOf(fieldLayer));
     expect(arcLayer.getAttribute('focusable')).toBe('false');
   });
 
@@ -631,35 +864,38 @@ describe('GameMap · abrir una Acción Común la encuadra (RF-4 (024))', () => {
 });
 
 describe('GameMap · el nombre del Ápice elegido y los rótulos de zona', () => {
-  it('QA: el nombre del Ápice elegido entra primero en la lista de rótulos y el de la zona vecina se voltea, no queda tapado', () => {
-    const apices: MapApice[] = [...inZone(2, CENTRO), ...inZone(2, VECINA, 3)].map((apice) => ({ id: apice.id, location: apice.location }));
+  it('sistema v2: los rótulos de zona no dependen de lo elegido; el nombre del Ápice elegido y los demás rótulos los esquivan', () => {
+    const apices: MapApice[] = [...inZone(2, CENTRO), ...inZone(2, VECINA, 3), listed(9, { location: null })].map((apice) => ({ id: apice.id, location: apice.location }));
     const layout = layoutMap(apices, 0);
-    const [first, second] = layout.blocks;
+    const [, second] = layout.blocks;
     expect(second).toBeDefined();
     const viewport = { width: 960, height: 560 };
     const areas = labelAreas(viewport, 80, Math.round(viewport.width / 2 - second!.x), Math.round(viewport.height / 2 - second!.y));
     const base = planLabels(layout, [], areas, null);
-    const label = base.zones.get(second!.key)!.rect;
-    // Un Ápice cuyo nombre, a su derecha, cae justo sobre el rótulo de la zona.
+    const label = base.zones.get(second!.key)!;
+    expect(label.shown).toBe(true);
+    const rect = { left: label.x, top: label.y, right: label.x + label.w, bottom: label.y + label.h };
+    // Un Ápice elegido cuyo nombre, a su derecha, caería justo sobre el rótulo de la zona.
     const spot = {
       id: 'x',
-      x: label.left - 40,
-      y: (label.top + label.bottom) / 2,
+      x: rect.left - 40,
+      y: (rect.top + rect.bottom) / 2,
       points: [
-        [label.left - 60, label.top],
-        [label.left - 40, label.top],
-        [label.left - 40, label.bottom],
-        [label.left - 60, label.bottom],
+        [rect.left - 60, rect.top],
+        [rect.left - 40, rect.top],
+        [rect.left - 40, rect.bottom],
+        [rect.left - 60, rect.bottom],
       ],
+      disc: 10,
+      cell: 'x',
     } as unknown as MapSpot;
     const plan = planLabels(layout, [], areas, null, [{ spot, name: 'Los cinco ejes' }]);
-    const tag = plan.tags.get('x')!.rect;
-    expect(rectsOverlap(tag, label), 'el nombre cae sobre el rótulo de la zona de antes').toBe(true);
-    for (const block of layout.blocks) {
-      expect(rectsOverlap(tag, plan.zones.get(block.key)!.rect), `zona ${block.code}`).toBe(false);
+    expect(plan.zones).toEqual(base.zones);
+    // El rótulo del terreno sin ubicación no tapa ningún rótulo de zona que se ve.
+    for (const zone of plan.zones.values()) {
+      if (!zone.shown) continue;
+      expect(rectsOverlap(plan.terrain!.rect, { left: zone.x, top: zone.y, right: zone.x + zone.w, bottom: zone.y + zone.h })).toBe(false);
     }
-    expect(plan.zones.get(second!.key)!.flipped).toBe(true);
-    expect(first).toBeDefined();
   });
 });
 
@@ -845,7 +1081,7 @@ describe('GameMap · onAnchor', () => {
     expect(onAnchor.mock.calls.length).toBeLessThanOrEqual(1);
   });
 
-  it('con un Ápice elegido da un punto dentro de su hexágono, cerca del borde izquierdo (no en el centro, donde va el número de un grupo), en coordenadas de la ventana', () => {
+  it('`MapAnchor`: con un Ápice elegido da el centro de su disco, en coordenadas de la ventana, y su radio (0,8 R)', () => {
     useFrames();
     const onAnchor = vi.fn();
     const { rerender } = show(items, { onAnchor });
@@ -856,23 +1092,26 @@ describe('GameMap · onAnchor', () => {
     rerender(<GameMap items={items} selectedId="a2" onSelect={() => {}} onAnchor={onAnchor} />);
     flush();
     expect(onAnchor).toHaveBeenCalledTimes(1);
-    const point = onAnchor.mock.calls[0]![0] as { x: number; y: number };
-    // La celda de a2 en el lienzo: el 72 % del camino del centro a su borde izquierdo, más lo que mueve el lienzo.
-    const spot = layoutMap(items.map((item) => ({ id: item.id, location: item.location })), 0).blocks.flatMap((block) => block.spots).find((candidate) => candidate.id === 'a2')!;
-    const xs = spot.points.map(([x]) => x);
-    const cx = xs.reduce((sum, x) => sum + x, 0) / xs.length;
-    const cy = spot.points.reduce((sum, [, y]) => sum + y, 0) / spot.points.length;
-    const left = Math.min(...xs);
-    const side = spot.points.filter(([x]) => x <= left + 0.5);
-    const sy = side.reduce((sum, [, y]) => sum + y, 0) / side.length;
-    const ax = cx + (left - cx) * 0.72;
-    const ay = cy + (sy - cy) * 0.72;
+    const point = onAnchor.mock.calls[0]![0] as MapAnchor;
+    const spot = spotsOf(items).find((candidate) => candidate.id === 'a2')!;
     const shift = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(world().style.transform)!;
-    expect(point.x).toBeCloseTo(100 + ax + Number(shift[1]), 0);
-    expect(point.y).toBeCloseTo(50 + ay + Number(shift[2]), 0);
-    // Dentro del hexágono, cerca de su borde izquierdo y lejos del centro (el disco de 4 px no tapa el número de un grupo).
-    expect(ax).toBeGreaterThan(left + 4);
-    expect(cx - ax).toBeGreaterThan(12);
+    expect(point.x).toBeCloseTo(100 + spot.x + Number(shift[1]), 0);
+    expect(point.y).toBeCloseTo(50 + spot.y + Number(shift[2]), 0);
+    expect(point.r).toBeCloseTo(spot.disc, 5);
+    expect(Math.abs(point.r - 0.8 * MAP_CELL.radius)).toBeLessThan(1.5);
+  });
+
+  it('`MapAnchor`: un Ápice que va en el «+N» da el disco del «+N»; con `cellRadius` el radio es el del teléfono', () => {
+    useFrames();
+    const many = inZone(9, CENTRO);
+    const onAnchor = vi.fn();
+    show(many, { onAnchor, selectedId: 'a9', cellRadius: MAP_CELL.radiusPhone });
+    flush();
+    const point = onAnchor.mock.calls.at(-1)![0] as MapAnchor;
+    const block = layoutMap(many.map((item) => ({ id: item.id, location: item.location })), 0, undefined, MAP_CELL.radiusPhone).blocks[0]!;
+    expect(block.spots.map((spot) => spot.id)).not.toContain('a9');
+    expect(point.r).toBeCloseTo(block.moreCell!.disc, 5);
+    expect(point.r).toBeLessThan(0.8 * MAP_CELL.radiusPhone + 0.01);
   });
 
   it('solo avisa de nuevo si el punto se mueve más de 0,5 px', () => {
@@ -892,33 +1131,75 @@ describe('GameMap · onAnchor', () => {
     const paths: MapPath[] = [{ id: 'c1', title: 'Agua lluvia', closed: false, apiceIds: ['a1', 'a2', 'a3'], axis: 'agua' }];
     const { rerender } = show(items, { onAnchor, paths, selectedPathId: 'c1' });
     flush();
-    const last = onAnchor.mock.calls.at(-1)![0] as { x: number; y: number } | null;
+    const last = onAnchor.mock.calls.at(-1)![0] as MapAnchor | null;
     expect(last).not.toBeNull();
     expect(Number.isFinite(last!.x) && Number.isFinite(last!.y)).toBe(true);
+    expect(last!.r).toBe(0);
     rerender(<GameMap items={items} paths={paths} selectedPathId={null} selectedId={null} onSelect={() => {}} onAnchor={onAnchor} />);
     flush();
     expect(onAnchor.mock.calls.at(-1)![0]).toBeNull();
   });
 });
 
-describe('GameMap · rótulos del Arco junto a las celdas', () => {
-  it('los rótulos de zona esquivan las celdas de Ápice vecinas', () => {
+describe('GameMap · rótulos de zona junto a los discos', () => {
+  it('sistema v2: los rótulos de zona que se ven no pisan ningún disco de Ápice', () => {
     const apices: MapApice[] = [...inZone(3, CENTRO), ...inZone(3, VECINA, 4)].map((apice) => ({ id: apice.id, location: apice.location }));
     const layout = layoutMap(apices, 0);
     const viewport = { width: 960, height: 560 };
     const first = layout.blocks[0]!;
     const areas = labelAreas(viewport, 80, Math.round(viewport.width / 2 - first.x), Math.round(viewport.height / 2 - first.y));
     const plan = planLabels(layout, [], areas, null);
-    for (const block of layout.blocks) {
-      const rect = plan.zones.get(block.key)!.rect;
-      for (const other of layout.blocks) {
-        for (const spot of other.spots) {
-          const xs = spot.points.map(([x]) => x);
-          const ys = spot.points.map(([, y]) => y);
-          const cell = { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
-          expect(rectsOverlap(rect, cell), `zona ${block.code} contra celda ${spot.id}`).toBe(false);
+    expect([...plan.zones.values()].filter((label) => label.shown)).toHaveLength(2);
+    for (const label of plan.zones.values()) {
+      for (const block of layout.blocks) {
+        for (const spot of block.spots) {
+          const qx = Math.max(label.x, Math.min(spot.x, label.x + label.w));
+          const qy = Math.max(label.y, Math.min(spot.y, label.y + label.h));
+          expect(Math.hypot(spot.x - qx, spot.y - qy), `zona ${block.code} contra el disco de ${spot.id}`).toBeGreaterThanOrEqual(spot.disc);
         }
       }
     }
+  });
+});
+
+describe('GameMap · hoja de estilos de la forma redonda', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'GameMap.css'), 'utf-8');
+  const forced = css.slice(css.indexOf('@media (forced-colors: active)'));
+  /** El cuerpo de la primera regla de `text` cuyo selector termina en `selector`. */
+  const body = (text: string, selector: string): string => {
+    const start = text.indexOf(`${selector} {`);
+    expect(start, selector).toBeGreaterThanOrEqual(0);
+    return text.slice(start, text.indexOf('}', start));
+  };
+
+  it('los tokens de la v2: anillo de 1,5 px en trama, marca de 4 px, foco de 3 px y rótulo de 14 px con halo de papel', () => {
+    expect(body(css, '.game-map__zone-ring')).toContain('stroke-width: var(--stroke-ring);');
+    expect(body(css, '.game-map__zone-ring')).toContain('stroke: var(--trama);');
+    expect(body(css, ".game-map__zone-ring[data-marked='true']")).toContain('stroke: var(--text);');
+    expect(body(css, '.game-map__mark')).toContain('stroke-width: var(--stroke-mark);');
+    expect(body(css, '.game-map__focus-ring')).toContain('stroke-width: var(--focus-width);');
+    expect(body(css, 'button.block.game-map__cell:focus-visible .game-map__focus-ring')).toContain('display: inline;');
+    const label = body(css, '.game-map__zone-label');
+    for (const rule of ['fill: var(--text-muted);', 'font-size: var(--type-meta-size);', 'font-weight: 500;', 'paint-order: stroke;', 'stroke: var(--background);', 'stroke-width: 5px;', 'stroke-linejoin: round;']) {
+      expect(label).toContain(rule);
+    }
+    expect(body(css, ".game-map__zone-label[data-marked='true']")).toContain('font-weight: 600;');
+    expect(body(css, '.game-map__hit')).toContain('pointer-events: visible;');
+  });
+
+  it('Propuesta del asistente: el terreno sin ubicación pierde el rectángulo y lleva un filete horizontal discontinuo', () => {
+    expect(body(css, '\n.game-map__terrain')).not.toMatch(/outline/);
+    expect(body(css, '.game-map__terrain::before')).toContain('border-block-start: var(--stroke-outline) dashed var(--text);');
+  });
+
+  it('colores forzados: foco y marca en Highlight, disco y texto en CanvasText, trama y anillos en GrayText, halo en Canvas', () => {
+    expect(body(forced, '.game-map__mark')).toContain('stroke: Highlight;');
+    expect(body(forced, '.game-map__focus-ring')).toContain('stroke: Highlight;');
+    expect(body(forced, '.game-map__dot')).toContain('fill: GrayText;');
+    expect(body(forced, '  .game-map__zone-ring')).toContain('stroke: GrayText;');
+    expect(forced).toMatch(/\.game-map__zone-ring\[data-marked='true'\],\s*\.game-map__disc,[^{]*\{\s*stroke: CanvasText;/);
+    const label = body(forced, '.game-map__zone-label');
+    expect(label).toContain('fill: CanvasText;');
+    expect(label).toContain('stroke: Canvas;');
   });
 });

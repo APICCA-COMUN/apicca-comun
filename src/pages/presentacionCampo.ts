@@ -1,12 +1,15 @@
 // RF-11 (021) · 11.1, excepción temporal (la presentación previa al lanzamiento, `Presentacion.tsx`).
 // Presentación previa al lanzamiento (25-11-2026, Propuesta del asistente): el campo de muestra de la portada. Es un mapa
-// en miniatura hecho a mano, con la misma gramática que el mapa real («E3 · Celda»): zonas de siete celdas de punta plana
-// con su borde, la trama solo dentro de las zonas y algunos Ápices de muestra con su superficie de patrón. No son datos
-// reales: la página lo dice al lado. Puro: sin React ni DOM; todo en unidades del `viewBox`, con el eje y hacia abajo.
+// en miniatura hecho a mano, con la misma gramática que el mapa real («E3 · Celda», forma redonda del sistema v2): siete
+// celdas por zona, un punto en cada celda vacía, un solo anillo envolvente por zona (los de zonas vecinas se cruzan) y algunos
+// Ápices de muestra como discos de 0,8 R con su superficie de patrón. No son datos reales: la página lo dice al lado. Puro:
+// sin React ni DOM; todo en unidades del `viewBox`, con el eje y hacia abajo.
 import type { Axis, ApiceStatus } from '../../shared/domain/apice';
+import { MAP_CELL } from '../../shared/domain/identity';
 import type { ArcPoint } from '../../shared/domain/mapArcs';
+import { discRadius, ringRadius } from '../../shared/domain/mapShape';
 
-/** Radio de la celda (del centro a un vértice), en unidades del `viewBox`. */
+/** R: el radio de la celda (del centro a un vértice), en unidades del `viewBox`. */
 export const CAMPO_R = 26;
 /** Aire alrededor de las zonas, en unidades del `viewBox`. */
 const MARGEN = 8;
@@ -92,36 +95,40 @@ export interface CampoApice extends ArcPoint {
   orden: number;
 }
 
-export interface CampoZona {
+/** Una zona: el centro de su anillo envolvente. */
+export interface CampoZona extends ArcPoint {
   key: string;
-  /** El contorno de las siete celdas (`points` de un `<polygon>`). */
-  contorno: string;
+  /** Orden de aparición, de dentro hacia fuera (para escalonar la entrada). */
+  orden: number;
+}
+
+/** Una celda vacía de una zona: se dibuja como un punto de `trama`. */
+export interface CampoPunto extends ArcPoint {
+  key: string;
+  /** El orden de su zona, para que aparezca con ella. */
   orden: number;
 }
 
 export interface Campo {
   ancho: number;
   alto: number;
-  /** Las celdas vacías de todas las zonas, como un solo `d`. */
-  trama: string;
+  /** Radio del anillo de cada zona: `ringRadius(CAMPO_R)`. */
+  radioAnillo: number;
+  /** Radio del disco de cada Ápice: `discRadius(CAMPO_R)`. */
+  radioDisco: number;
+  /** Radio de cada punto de trama: `MAP_CELL.dot` (2,4) en unidades del `viewBox`; con la portada a ancho de escritorio el dibujo queda a casi 1:1 y mide lo del sistema. */
+  radioPunto: number;
   zonas: CampoZona[];
+  /** Las celdas vacías de todas las zonas, una por punto. */
+  puntos: CampoPunto[];
   apices: CampoApice[];
   /** Los ids de la Acción Común de muestra, en orden. */
   arcoInicial: string[];
 }
 
-const f1 = (value: number): string => (Math.round(value * 10) / 10).toString();
-
 /** Centro de la celda axial (q, r), sin desplazar. */
 function centro(q: number, r: number): ArcPoint {
   return { x: CAMPO_R * 1.5 * q, y: CAMPO_R * S3 * (r + q / 2) };
-}
-
-function vertices(c: ArcPoint): ArcPoint[] {
-  return Array.from({ length: 6 }, (_, k) => {
-    const angle = (Math.PI / 3) * k;
-    return { x: c.x + CAMPO_R * Math.cos(angle), y: c.y + CAMPO_R * Math.sin(angle) };
-  });
 }
 
 /** Las siete celdas axiales de la zona `[i, j]`: su centro y los seis vecinos. */
@@ -131,69 +138,44 @@ function celdasDeZona([i, j]: readonly [number, number]): [number, number][] {
   return [[q, r], ...VECINOS.map(([dq, dr]): [number, number] => [q + dq, r + dr])];
 }
 
-/** El borde exterior de un grupo de celdas: las aristas que no comparten, encadenadas en un solo polígono. */
-function contornoDe(celdas: readonly ArcPoint[]): ArcPoint[] {
-  const clave = (p: ArcPoint): string => `${Math.round(p.x * 100)},${Math.round(p.y * 100)}`;
-  const aristas = new Map<string, { a: ArcPoint; b: ArcPoint; n: number }>();
-  for (const c of celdas) {
-    const vs = vertices(c);
-    for (let k = 0; k < 6; k += 1) {
-      const a = vs[k]!;
-      const b = vs[(k + 1) % 6]!;
-      const key = [clave(a), clave(b)].sort().join('|');
-      const actual = aristas.get(key);
-      if (actual) actual.n += 1;
-      else aristas.set(key, { a, b, n: 1 });
-    }
-  }
-  const borde = [...aristas.values()].filter((e) => e.n === 1);
-  const siguiente = new Map<string, ArcPoint>();
-  for (const { a, b } of borde) siguiente.set(clave(a), b);
-  const inicio = borde[0]!.a;
-  const puntos: ArcPoint[] = [inicio];
-  let actual = siguiente.get(clave(inicio))!;
-  while (clave(actual) !== clave(inicio) && puntos.length <= borde.length) {
-    puntos.push(actual);
-    actual = siguiente.get(clave(actual))!;
-  }
-  return puntos;
-}
-
-/** El campo de muestra de la portada, ya desplazado para que empiece en (MARGEN, MARGEN). Siempre el mismo. */
+/** El campo de muestra de la portada, ya desplazado para que su borde empiece en (MARGEN, MARGEN). Siempre el mismo. */
 export function campoPresentacion(): Campo {
-  const zonas = ZONAS.map((zona) => celdasDeZona(zona).map(([q, r]) => centro(q, r)));
-  const todas = zonas.flat();
-  const minX = Math.min(...todas.map((c) => c.x)) - CAMPO_R;
-  const maxX = Math.max(...todas.map((c) => c.x)) + CAMPO_R;
-  const minY = Math.min(...todas.map((c) => c.y)) - (CAMPO_R * S3) / 2;
-  const maxY = Math.max(...todas.map((c) => c.y)) + (CAMPO_R * S3) / 2;
+  const radioAnillo = ringRadius(CAMPO_R);
+  const radioDisco = discRadius(CAMPO_R);
+  // Las siete celdas de cada zona: la primera es el centro, donde va el anillo.
+  const celdas = ZONAS.map((zona) => celdasDeZona(zona).map(([q, r]) => centro(q, r)));
+  const centros = celdas.map((zona) => zona[0]!);
+  const minX = Math.min(...centros.map((c) => c.x)) - radioAnillo;
+  const maxX = Math.max(...centros.map((c) => c.x)) + radioAnillo;
+  const minY = Math.min(...centros.map((c) => c.y)) - radioAnillo;
+  const maxY = Math.max(...centros.map((c) => c.y)) + radioAnillo;
   const dx = MARGEN - minX;
   const dy = MARGEN - minY;
   const mover = (p: ArcPoint): ArcPoint => ({ x: p.x + dx, y: p.y + dy });
 
-  const trama = todas
-    .map((c) => {
-      const [first, ...rest] = vertices(mover(c));
-      return `M${f1(first!.x)} ${f1(first!.y)}${rest.map((v) => `L${f1(v.x)} ${f1(v.y)}`).join('')}Z`;
-    })
-    .join('');
-
   const apices: CampoApice[] = APICES.map((apice, index) => {
-    const c = mover(zonas[apice.zona]![apice.celda]!);
+    const c = mover(celdas[apice.zona]![apice.celda]!);
     return { id: `muestra-${index}`, x: c.x, y: c.y, axes: apice.axes, status: apice.status, orden: apice.zona };
   });
+
+  // Una celda ocupada por un Ápice no lleva punto (como en el mapa).
+  const ocupadas = new Set(APICES.map((apice) => `${apice.zona}:${apice.celda}`));
+  const puntos: CampoPunto[] = celdas.flatMap((zona, indexZona) =>
+    zona.flatMap((celda, indexCelda) => {
+      if (ocupadas.has(`${indexZona}:${indexCelda}`)) return [];
+      const c = mover(celda);
+      return [{ key: `punto-${indexZona}-${indexCelda}`, x: c.x, y: c.y, orden: indexZona }];
+    }),
+  );
 
   return {
     ancho: Math.ceil(maxX - minX + MARGEN * 2),
     alto: Math.ceil(maxY - minY + MARGEN * 2),
-    trama,
-    zonas: zonas.map((celdas, index) => ({
-      key: `zona-${index}`,
-      contorno: contornoDe(celdas.map(mover))
-        .map((p) => `${f1(p.x)},${f1(p.y)}`)
-        .join(' '),
-      orden: index,
-    })),
+    radioAnillo,
+    radioDisco,
+    radioPunto: MAP_CELL.dot,
+    zonas: centros.map((c, index) => ({ key: `zona-${index}`, ...mover(c), orden: index })),
+    puntos,
     apices,
     arcoInicial: ARCO_INICIAL.map((index) => `muestra-${index}`),
   };

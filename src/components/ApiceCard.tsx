@@ -6,13 +6,14 @@
 // última edición y extracto de la descripción; enlaza a la ficha.
 // RF-1 (021) · 1.1, RF-2 (021) · 2.1, 2.4, 2.5, D-T4 (021): el edificio es el dibujo vectorial del ápice, con la variante de su id; la tarjeta no muestra imágenes.
 // RF-19 (021) · 19.5, D-T31 (021): mientras se conecta una Acción Común, la casilla «Sumar a la Acción Común» lo suma o lo quita.
-// «E3 · Celda» (24-11-2026, Propuesta del asistente): `ApiceCard` es la fila del Ápice en la vista de lista, sin caja: su celda
-// hexagonal con la superficie de patrón (56 px) a la izquierda y, a la derecha, el nombre enlazado en mayúsculas, la línea de ejes,
+// «E3 · Celda» (24-11-2026, Propuesta del asistente): `ApiceCard` es la fila del Ápice en la vista de lista, sin caja: su disco
+// con la superficie de patrón (56 px de diámetro) a la izquierda y, a la derecha, el nombre enlazado en mayúsculas, la línea de ejes,
 // el rótulo suave «Etapa · Zona XXXX · Editado el …», la descripción recortada a dos líneas y, al conectar, la casilla. Las filas
-// se separan con un filete suave (`.c-dato`). El eje y la Etapa se dicen en texto, no solo con el color de la celda.
+// se separan con un filete suave (`.c-dato`). El eje y la Etapa se dicen en texto, no solo con el color del disco.
 // Sistema «APICCA · Mapa» (23-11-2026): el Ápice es su superficie de patrón (`Superficie`: el color y el glifo dicen el eje,
 // la regla dice la Etapa) y no un dibujo de edificio. `ApiceRow` es su fila corta del panel de Inicio: superficie chica,
-// nombre y zona.
+// nombre y zona. Forma redonda (25-11-2026, sistema «APICCA · Mapa» v2): la celda es un disco; el de la fila mide 26 px de diámetro (el alto de
+// la fila) con contorno de 1,5 px, y el de la tarjeta, 56 px.
 import { useId, type ReactNode } from 'react';
 import { apiceExcerpt } from '../../shared/domain/discovery';
 import { formatLongDate } from '../../shared/domain/dates';
@@ -98,7 +99,7 @@ function rowDescription(apice: ApiceCardData): string {
 }
 
 /**
- * La fila del Ápice en la columna de Inicio («E3 · Celda»): `.c-fila` de 26 px con su celda de superficie, el nombre y el
+ * La fila del Ápice en la columna de Inicio («E3 · Celda»): `.c-fila` de 26 px con su disco de superficie (26 px), el nombre y el
  * código de zona como rótulo suave. Con `dimmed` (lo deja fuera el filtro) la celda se apaga como en el mapa (papel y
  * contorno `trama`) y el nombre baja a suave, pero la fila sigue siendo un enlace y no se quita: filtrar es atenuar.
  */
@@ -114,7 +115,7 @@ export function ApiceRow({ apice, current = false, dimmed = false }: { apice: Ap
         aria-current={current ? 'true' : undefined}
       >
         <span className="apice-row__celda" data-off={dimmed ? 'true' : undefined}>
-          <CeldaSuperficie axes={apice.axes} status={apice.status} ancho={30} grosor={1.5} />
+          <CeldaSuperficie axes={apice.axes} status={apice.status} ancho={26} grosor={1.5} />
         </span>
         <span className="c-nm apice-row__name">{apice.name}</span>
         {zone !== null && <span className="c-rot c-suave apice-row__zone">{zone}</span>}

@@ -11,8 +11,10 @@
 // lista sí van al servidor. La ficha, «Prototipar un Ápice», «Editar ápice», el boceto, «Conectar», una Acción Común y la
 // bienvenida se abren en esa misma columna, en lugar de su contenido, con «Cerrar» (`/apices/:id`, `/apices/nuevo`,
 // `/apices/:id/editar`), y mientras se llena el formulario el mapa muestra el Ápice tal como quedará. Con un Ápice o una Acción
-// Común elegidos, una línea de llamada (`Llamada`) une la celda grande o el Arco de la columna con su lugar en el mapa (solo
-// con 900 px o más). Cerrar un formulario con cambios sin guardar pide confirmación, y lo mismo cualquier `navigate` hacia
+// Común elegidos, una línea de llamada (`Llamada`) une el disco grande o el Arco de la columna con su lugar en el mapa (solo
+// con 900 px o más). Forma redonda (25-11-2026): con un Ápice, la línea sale a 8 px del borde del disco grande y llega a 0,72 del
+// radio del disco del mapa, del lado de la columna (`llamadaExtremos`, regla 4 del sistema «APICCA · Mapa» v2); con una Acción
+// Común (radio 0 en el mapa) sale 6 px a la derecha del Arco y llega al punto del mapa, como antes. Cerrar un formulario con cambios sin guardar pide confirmación, y lo mismo cualquier `navigate` hacia
 // fuera de la página (cabecera, logo, menú, enlaces) mediante el guardián de navegación del enrutador; cerrar la pestaña o
 // recargar activa el aviso nativo del navegador. Atrás no se intercepta: el borrador sigue en memoria y se restaura. La lista (`?vista=lista`) es la
 // alternativa completa, y si el mapa falla quedan el aviso y la lista (RNF-10 (001)). Los enlaces a una ficha, a su edición o
@@ -46,7 +48,7 @@ import { CeldaGrande } from '../components/CeldaGrande';
 import { GamePanel } from '../components/GamePanel';
 import { Icono } from '../components/Glifo';
 import { LeyendaControl } from '../components/LeyendaControl';
-import { Llamada } from '../components/Llamada';
+import { Llamada, llamadaExtremos } from '../components/Llamada';
 import { MapBoundary } from '../components/MapBoundary';
 import { SiteHeader } from '../components/SiteHeader';
 import { SketchPanel } from '../components/SketchPanel';
@@ -63,7 +65,7 @@ import {
   type NoticeSource,
 } from '../data/constitution/notice';
 import type { NoticesSource } from '../data/notices';
-import type { MapPath } from '../map/GameMap';
+import type { MapAnchor, MapPath } from '../map/GameMap';
 import { ApiceEdit } from './ApiceEdit';
 import { ApiceNew } from './ApiceNew';
 import { ApiceView } from './ApiceView';
@@ -170,8 +172,8 @@ export function rowsThatFit(height: number, total: number): number {
   return total <= rows ? total : rows - 1;
 }
 
-/** Separación entre el borde de la celda grande (o del Arco) y donde arranca la línea de llamada, en píxeles. */
-const LLAMADA_GAP = { apice: 8, accion: 6 } as const;
+/** Separación entre el borde del Arco y donde arranca la línea de llamada de una Acción Común, en píxeles (la del disco grande es `LLAMADA_SALIDA`). */
+const LLAMADA_GAP_ACCION = 6;
 
 /** A dónde iba la persona cuando se le preguntó por sus cambios sin guardar; `outside` guarda las opciones de un `navigate` de fuera. */
 interface PendingLeave {
@@ -249,8 +251,8 @@ function Board({
   const [level, setLevel] = useState<MapLevel | null>(null);
   /** El nivel que el mapa dice tener (`data-level`), para que la leyenda lo marque aunque nadie lo haya elegido todavía. */
   const [seenLevel, setSeenLevel] = useState<MapLevel>(0);
-  /** Dónde cae en la ventana lo elegido en el mapa (`onAnchor`) y los dos extremos de la línea de llamada, ya en el contenedor. */
-  const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
+  /** Dónde cae en la ventana lo elegido en el mapa (`onAnchor`: centro y radio de su disco) y los dos extremos de la línea de llamada, ya en el contenedor. */
+  const [anchor, setAnchor] = useState<MapAnchor | null>(null);
   const [ends, setEnds] = useState<LlamadaEnds | null>(null);
   const wide = useSyncExternalStore(subscribeWide, wideNow);
 
@@ -648,7 +650,7 @@ function Board({
   }, [wide, baseHome]);
   const rowsLimit = rowsRoom === null ? ROWS_LIMIT : rowsThatFit(rowsRoom, shown.items.length);
 
-  // La línea de llamada (E3 · Celda): une la celda grande del Ápice (o el Arco de la Acción Común) de la columna con su lugar en el
+  // La línea de llamada (E3 · Celda): une el disco grande del Ápice (o el Arco de la Acción Común) de la columna con su lugar en el
   // mapa. Solo con la columna y el mapa lado a lado, y mientras el mapa sepa dónde cae lo elegido.
   const callKind: 'apice' | 'accion' | null = !wide || !onMap || anchor === null ? null : panel?.kind === 'view' ? 'apice' : panel?.kind === 'action' ? 'accion' : null;
   const measureCall = useCallback(() => {
@@ -663,10 +665,19 @@ function Board({
       const y = mark.top + mark.height / 2;
       // Fuera de lo que la columna deja ver (se desplazó), la línea no se dibuja.
       if (mark.width > 0 && y >= visible.top && y <= visible.bottom) {
-        next = {
-          desde: { x: tenth(mark.right + LLAMADA_GAP[callKind] - origin.left), y: tenth(y - origin.top) },
-          hasta: { x: tenth(anchor.x - origin.left), y: tenth(anchor.y - origin.top) },
-        };
+        const to = { x: anchor.x - origin.left, y: anchor.y - origin.top };
+        if (callKind === 'apice' && anchor.r > 0) {
+          // Un Ápice: de borde a disco, sobre la recta entre sus centros (`llamada()` de la referencia).
+          const from = { x: mark.left + mark.width / 2 - origin.left, y: y - origin.top, r: Math.min(mark.width, mark.height) / 2 };
+          const line = llamadaExtremos(from, { ...to, r: anchor.r });
+          next = { desde: { x: tenth(line.desde.x), y: tenth(line.desde.y) }, hasta: { x: tenth(line.hasta.x), y: tenth(line.hasta.y) } };
+        } else {
+          // Una Acción Común (radio 0 en el mapa): a la derecha del Arco, a su altura, y al punto del mapa.
+          next = {
+            desde: { x: tenth(mark.right + LLAMADA_GAP_ACCION - origin.left), y: tenth(y - origin.top) },
+            hasta: { x: tenth(to.x), y: tenth(to.y) },
+          };
+        }
       }
     }
     setEnds((current) => (sameEnds(current, next) ? current : next));

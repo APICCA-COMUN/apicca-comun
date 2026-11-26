@@ -50,7 +50,7 @@ describe('ApiceCard · sin caja («E3 · Celda»)', () => {
     expectBlocks(container);
   });
 
-  it('la celda es decorativa, de 56 px, y el nombre es un título enlazado', () => {
+  it('el disco es decorativo, de 56 px, y el nombre es un título enlazado', () => {
     const { container } = render(<ApiceCard apice={base} />);
     const celda = container.querySelector('.apice-card__celda svg.celda-superficie')!;
     expect(celda.getAttribute('aria-hidden')).toBe('true');
@@ -128,7 +128,7 @@ describe('ApiceCard · identidad (002)', () => {
 });
 
 describe('ApiceRow', () => {
-  it('es una fila con la celda del Ápice (30 de ancho), el nombre y el código de zona; enlaza a la ficha', () => {
+  it('es una fila con el disco del Ápice (26 de diámetro), el nombre y el código de zona; enlaza a la ficha', () => {
     const located = { ...base, location: { lat: 4.6, lng: -74.1, precision: 'approximate' as const, zone: { cell: '872830828ffffff', lat: 4.6, lng: -74.1 } } };
     const { container } = render(
       <ul>
@@ -139,7 +139,8 @@ describe('ApiceRow', () => {
     expect(link.getAttribute('href')).toBe('/apices/a1');
     const celda = container.querySelector('.apice-row__celda svg.celda-superficie')!;
     expect(celda.getAttribute('aria-hidden')).toBe('true');
-    expect(celda.getAttribute('width')).toBe('30');
+    expect(celda.getAttribute('width')).toBe('26');
+    expect(celda.getAttribute('height')).toBe('26');
     expect(container.querySelector('.apice-row__celda')!.hasAttribute('data-off')).toBe(false);
     expect(container.querySelector('.apice-row__zone')!.textContent).toBe('0828');
     expect(container.textContent).toContain('agua y cobijo, Etapa Prototipo, zona 0828');

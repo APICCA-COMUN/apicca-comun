@@ -41,7 +41,7 @@ describe('trozo de entrada', () => {
   it('RNF-8 (001), D-T17 (021): ningún archivo de la carga inicial contiene h3-js ni el dibujo del mapa; algún otro trozo sí', () => {
     const H3 = 'Pentagon distortion was encountered'; // mensaje de error de la biblioteca: sobrevive a la minificación
     expect(initial.filter((file) => file.text.includes(H3)).map((file) => file.path)).toEqual([]);
-    expect(initial.filter((file) => file.text.includes('game-map__tessellation')).map((file) => file.path)).toEqual([]);
+    expect(initial.filter((file) => file.text.includes('game-map__field')).map((file) => file.path)).toEqual([]);
     const assets = readdirSync(join(outDir, 'assets')).filter((name) => name.endsWith('.js'));
     const holders = assets.filter((name) => readFileSync(join(outDir, 'assets', name), 'utf8').includes(H3));
     expect(holders.length, 'h3-js viaja en algún trozo aparte').toBeGreaterThan(0);

@@ -3,12 +3,45 @@
 // cuadrática con la comba menor (`ARC_BENDS[0]`), siempre hacia arriba, que termina en un disco. Se distingue del Arco de
 // una Acción Común por el trazo más fino y por llevar un solo disco, en la llegada. SVG absoluto, sin puntero y decorativo;
 // las coordenadas son las del contenedor posicionado que lo contiene.
+// Forma redonda (sistema «APICCA · Mapa» v2, 25-11-2026, función `llamada()` de la referencia): con un Ápice, la línea sale del disco grande de la
+// columna, a `LLAMADA_SALIDA` px de su borde, y llega al disco del mapa a 0,72 de su radio desde el centro, del lado que mira a la columna
+// (`llamadaExtremos`); nunca al centro. Con una Acción Común el disco del mapa tiene radio 0 y el extremo queda donde estaba.
 import { ARC_BENDS, arcSegment, type ArcSegment } from '../../shared/domain/mapArcs';
 import './Llamada.css';
 
 export interface LlamadaPunto {
   x: number;
   y: number;
+}
+
+/** Un disco con su radio: el grande de la columna o el del Ápice en el mapa. `r` vale 0 donde no hay disco (una Acción Común). */
+export interface LlamadaDisco extends LlamadaPunto {
+  r: number;
+}
+
+/** Separación entre el borde del disco grande de la columna y donde arranca la llamada, en px (`rDesde + 8` de la referencia). */
+export const LLAMADA_SALIDA = 8;
+/** Hasta dónde entra la llamada en el disco del mapa, como fracción de su radio desde el centro (0,72 de la referencia). */
+export const LLAMADA_ENTRADA = 0.72;
+
+/**
+ * Los dos extremos de la llamada entre el disco grande de la columna (`desde`) y el disco del Ápice en el mapa (`hasta`): sobre la recta
+ * entre sus centros, sale a `r + 8` del centro de `desde` y llega a `0,72 · r` del centro de `hasta`, del lado que mira a `desde`. Con
+ * `hasta.r = 0` llega al punto mismo. Si los centros coinciden no hay dirección y devuelve los centros.
+ */
+export function llamadaExtremos(desde: LlamadaDisco, hasta: LlamadaDisco): { desde: LlamadaPunto; hasta: LlamadaPunto } {
+  const dx = hasta.x - desde.x;
+  const dy = hasta.y - desde.y;
+  const d = Math.hypot(dx, dy);
+  if (d === 0) return { desde: { x: desde.x, y: desde.y }, hasta: { x: hasta.x, y: hasta.y } };
+  const ux = dx / d;
+  const uy = dy / d;
+  const salida = desde.r + LLAMADA_SALIDA;
+  const entrada = hasta.r * LLAMADA_ENTRADA;
+  return {
+    desde: { x: desde.x + ux * salida, y: desde.y + uy * salida },
+    hasta: { x: hasta.x - ux * entrada, y: hasta.y - uy * entrada },
+  };
 }
 
 const TRAZO = 1.5;

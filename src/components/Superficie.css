@@ -38,32 +38,32 @@
 }
 
 .superficie--agua .superficie__fondo,
-.glifo--agua .glifo__losa {
+.glifo--agua .glifo__disco {
   fill: var(--axis-agua-fill);
 }
 
 .superficie--alimento .superficie__fondo,
-.glifo--alimento .glifo__losa {
+.glifo--alimento .glifo__disco {
   fill: var(--axis-alimento-fill);
 }
 
 .superficie--cobijo .superficie__fondo,
-.glifo--cobijo .glifo__losa {
+.glifo--cobijo .glifo__disco {
   fill: var(--axis-cobijo-fill);
 }
 
 .superficie--energia .superficie__fondo,
-.glifo--energia .glifo__losa {
+.glifo--energia .glifo__disco {
   fill: var(--axis-energia-fill);
 }
 
 .superficie--comunicacion .superficie__fondo,
-.glifo--comunicacion .glifo__losa {
+.glifo--comunicacion .glifo__disco {
   fill: var(--axis-comunicacion-fill);
 }
 
-/* QA #13.1: la losa del glifo lleva el mismo contorno de 2 px que toda superficie de eje. */
-.glifo__losa {
+/* QA #13.1: el disco del glifo lleva el mismo contorno de 2 px que toda superficie de eje. */
+.glifo__disco {
   stroke: var(--contorno-superficie);
   stroke-width: var(--stroke-outline);
 }
@@ -75,7 +75,7 @@
   vertical-align: middle;
 }
 
-.glifo:not(.glifo--losa) .glifo__forma {
+.glifo:not(.glifo--disco) .glifo__forma {
   fill: currentColor;
 }
 
@@ -85,7 +85,7 @@
   stroke-linejoin: miter;
 }
 
-.glifo:not(.glifo--losa) .glifo__trazo {
+.glifo:not(.glifo--disco) .glifo__trazo {
   stroke: currentColor;
 }
 
@@ -159,7 +159,7 @@
 /* Colores forzados: la forma sigue diciendo el eje. */
 @media (forced-colors: active) {
   .superficie .superficie__fondo,
-  .glifo--losa .glifo__losa {
+  .glifo--disco .glifo__disco {
     fill: Canvas;
   }
 

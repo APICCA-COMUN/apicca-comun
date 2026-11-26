@@ -8,6 +8,6 @@
 }
 
 .axis-toggle[aria-pressed='true'] {
-  border-block-end: var(--stroke-zone) solid var(--text);
+  border-block-end: var(--stroke-mark) solid var(--text);
   text-decoration-thickness: 4px;
 }

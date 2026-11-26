@@ -86,9 +86,10 @@
   --focus-offset: 3px;
   --content-max: 1200px;
   --stroke-border: 3px;
-  --stroke-zone: 4px;
+  --stroke-mark: 4px;
   --stroke-outline: 2px;
   --stroke-divider: 1.5px;
+  --stroke-ring: 1.5px;
   --focus-width: 3px;
   --map-tint: sepia(.25) saturate(.7);
 }
@@ -140,9 +141,10 @@
   --focus-offset: 3px;
   --content-max: 1200px;
   --stroke-border: 3px;
-  --stroke-zone: 4px;
+  --stroke-mark: 4px;
   --stroke-outline: 2px;
   --stroke-divider: 1.5px;
+  --stroke-ring: 1.5px;
   --focus-width: 3px;
   --map-tint: invert(1) hue-rotate(180deg) brightness(.85) saturate(.5);
 }
@@ -195,9 +197,10 @@
     --focus-offset: 3px;
     --content-max: 1200px;
     --stroke-border: 3px;
-    --stroke-zone: 4px;
+    --stroke-mark: 4px;
     --stroke-outline: 2px;
     --stroke-divider: 1.5px;
+    --stroke-ring: 1.5px;
     --focus-width: 3px;
     --map-tint: invert(1) hue-rotate(180deg) brightness(.85) saturate(.5);
   }

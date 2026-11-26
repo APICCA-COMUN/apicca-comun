@@ -28,7 +28,7 @@ describe('tokens', () => {
       'footer-bg', 'size-control', 'size-icon-control', 'focus-offset', 'content-max',
       'radius-pill', 'node-ring', 'veil',
       'trama', 'ruta', 'contorno-superficie', 'glifo-sobre-eje',
-      'stroke-border', 'stroke-zone', 'stroke-outline', 'stroke-divider', 'focus-width',
+      'stroke-border', 'stroke-mark', 'stroke-outline', 'stroke-divider', 'stroke-ring', 'focus-width',
     ];
     expect([...TOKEN_NAMES].sort()).toEqual(expected.sort());
   });

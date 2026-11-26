@@ -136,16 +136,19 @@ describe('QA celda 2 · 2: los Ápices marcados en «Conectar»', () => {
     for (const c of on) {
       expect(c.getAttribute('data-off')).toBeNull();
       expect(c.getAttribute('aria-description')).toBe('Elegido para la Acción Común');
-      const hex = getComputedStyle(c.querySelector('.game-map__hex')!);
-      expect(Number.parseFloat(hex.strokeWidth)).toBe(4);
-      expect(hex.stroke).toBe(ink);
+      // La marca de tinta de 4 px sobre el borde del disco.
+      const mark = getComputedStyle(c.querySelector('circle.game-map__mark')!);
+      expect(Number.parseFloat(mark.strokeWidth)).toBe(4);
+      expect(mark.stroke).toBe(ink);
     }
     for (const c of off) {
       expect(c.getAttribute('data-off')).toBe('true');
       expect(c.getAttribute('aria-description')).toBe('Sin relación con lo elegido');
-      const hex = getComputedStyle(c.querySelector('.game-map__hex')!);
-      expect(Number.parseFloat(hex.strokeWidth)).toBeLessThan(4);
-      expect(hex.stroke, 'el contorno apagado no es de tinta').not.toBe(ink);
+      // Apagado: sin marca y con el contorno del disco en `trama`, no en tinta.
+      expect(c.querySelector('circle.game-map__mark')).toBeNull();
+      const disc = getComputedStyle(c.querySelector('circle.game-map__disc')!);
+      expect(Number.parseFloat(disc.strokeWidth)).toBeLessThan(4);
+      expect(disc.stroke, 'el contorno apagado no es de tinta').not.toBe(ink);
     }
     expect(bench!.querySelector('.game-map')!.getAttribute('data-picked')).toBe('true');
   });

@@ -1,6 +1,7 @@
 // Presentación previa al lanzamiento (25-11-2026): la página de «/» para quien llega sin sesión. Se comprueba su h1, sus
 // enlaces, que el campo es decorativo, que la leyenda de ejes funciona con el puntero y con el teclado, el texto vivo, que
-// no usa el vocabulario que APICCA no usa ni emojis, y que sus estilos no llevan colores escritos a mano.
+// no usa el vocabulario que APICCA no usa ni emojis, y que sus estilos no llevan colores escritos a mano. El campo es de forma
+// redonda (sistema «APICCA · Mapa» v2): un anillo por zona, un punto por celda vacía y un disco por Ápice, sin hexágonos.
 import { readFileSync } from 'node:fs';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -8,7 +9,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { AXES } from '../../shared/domain/apice';
 import { SessionProvider } from '../app/session';
 import { Presentacion, estadoDelCampo } from './Presentacion';
-import { apicesConEje, campoPresentacion } from './presentacionCampo';
+import { discRadius, ringRadius } from '../../shared/domain/mapShape';
+import { CAMPO_R, apicesConEje, campoPresentacion } from './presentacionCampo';
 
 afterEach(() => window.history.replaceState(null, '', '/'));
 
@@ -79,11 +81,50 @@ describe('Presentación · estructura', () => {
     expect(document.querySelectorAll('path.presentacion__arco-trazo').length).toBeGreaterThan(0);
   });
 
+  it('el campo es redondo: 14 anillos, un punto por celda vacía, un disco por Ápice y ningún hexágono', () => {
+    mostrar();
+    const campo = campoPresentacion();
+    const anillos = [...campoSvg().querySelectorAll('circle.presentacion__anillo')];
+    expect(anillos).toHaveLength(14);
+    for (const anillo of anillos) expect(Number(anillo.getAttribute('r'))).toBeCloseTo(ringRadius(CAMPO_R), 6);
+    const puntos = [...campoSvg().querySelectorAll('circle.presentacion__punto')];
+    expect(puntos).toHaveLength(14 * 7 - 20);
+    for (const punto of puntos) expect(Number(punto.getAttribute('r'))).toBe(campo.radioPunto);
+    // Un disco por Ápice, de 0,8 R: su contorno de 2 px queda por dentro (r − 1).
+    const contornos = [...campoSvg().querySelectorAll('g.presentacion__apice circle.celda__contorno')];
+    expect(contornos).toHaveLength(20);
+    for (const contorno of contornos) expect(Number(contorno.getAttribute('r'))).toBeCloseTo(discRadius(CAMPO_R) - 1, 6);
+    expect(campoSvg().querySelector('polygon, path.presentacion__trama')).toBeNull();
+  });
+
   it('la leyenda tiene cinco botones, uno por eje, todos sueltos al empezar', () => {
     mostrar();
     const botones = within(leyenda()).getAllByRole('button');
     expect(botones.map((b) => b.getAttribute('aria-label'))).toEqual(['Agua', 'Alimento', 'Cobijo', 'Energía', 'Comunicación']);
     for (const b of botones) expect((b)?.getAttribute('aria-pressed')).toBe('false');
+  });
+});
+
+describe('Presentación · piezas redondas', () => {
+  it('los ejes de la leyenda son discos, no hexágonos', () => {
+    mostrar();
+    for (const b of within(leyenda()).getAllByRole('button')) {
+      expect(b.querySelector('svg.celda__forma circle.celda__poligono'), b.getAttribute('aria-label') ?? '').not.toBeNull();
+      expect(b.querySelector('polygon')).toBeNull();
+    }
+  });
+
+  it('los tres pasos de «Cómo entrar» son discos de papel con su número, y la firma son cinco discos', () => {
+    mostrar();
+    const discos = [...document.querySelectorAll('.presentacion__paso svg.presentacion__paso-disco')];
+    expect(discos.map((disco) => disco.textContent)).toEqual(['1', '2', '3']);
+    for (const disco of discos) {
+      expect(disco.querySelector('circle.celda__mas-disco')).not.toBeNull();
+      expect(disco.querySelector('polygon')).toBeNull();
+    }
+    const firma = document.querySelector('.presentacion__firma')!;
+    expect(firma.querySelectorAll('svg.celda__forma circle.celda__poligono')).toHaveLength(5);
+    expect(firma.querySelector('polygon')).toBeNull();
   });
 });
 
@@ -97,6 +138,8 @@ describe('Presentación · leyenda de ejes', () => {
     for (const otro of ['Agua', 'Alimento', 'Energía', 'Comunicación']) expect((boton(otro))?.getAttribute('aria-pressed')).toBe('false');
     const campo = campoPresentacion();
     expect(apagados()).toHaveLength(campo.apices.length - apicesConEje(campo, 'cobijo').length);
+    // Los discos apagados se visten con `apagado` (papel, patrón y contorno en trama).
+    expect(campoSvg().querySelectorAll('g.celda__disco--apagado')).toHaveLength(campo.apices.length - apicesConEje(campo, 'cobijo').length);
     const encendidos = apices().filter((g) => g.getAttribute('data-off') !== 'true').length;
     expect(encendidos).toBe(apicesConEje(campo, 'cobijo').length);
     expect(estado().textContent).not.toBe(antes);

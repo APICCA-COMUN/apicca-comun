@@ -24,10 +24,12 @@ interface StripesProps {
   scale?: number;
   x?: number;
   y?: number;
+  /** Ancla del patrón en cada franja (`pattern`): el eco de la celda redonda arranca en (0,3, 0,3). Sin ella, el centro. */
+  anchor?: readonly [number, number];
 }
 
 /** Las franjas de patrón como SVG anidados: sirve dentro de otro SVG (el mapa) y dentro de `Superficie`. */
-export function SuperficieStripes({ axes, status = 'idea', rule, width, height, scale = 0.5, x = 0, y = 0 }: StripesProps) {
+export function SuperficieStripes({ axes, status = 'idea', rule, width, height, scale = 0.5, x = 0, y = 0, anchor }: StripesProps) {
   const list = axes.length > 0 ? axes : (['agua'] as const);
   const w = width / list.length;
   const r = rule ?? RULE_BY_STATUS[status];
@@ -35,7 +37,7 @@ export function SuperficieStripes({ axes, status = 'idea', rule, width, height, 
     <g className="superficie__franjas" data-rule={r}>
       {list.map((axis, i) => {
         const { key } = axisIdentity(axis);
-        const p = pattern(key, r, w, height, { scale });
+        const p = pattern(key, r, w, height, { scale, ...(anchor === undefined ? {} : { anchor }) });
         return (
           <svg
             key={`${axis}-${i}`}
@@ -59,7 +61,7 @@ export function SuperficieStripes({ axes, status = 'idea', rule, width, height, 
   );
 }
 
-interface SuperficieProps extends Omit<StripesProps, 'x' | 'y'> {
+interface SuperficieProps extends Omit<StripesProps, 'x' | 'y' | 'anchor'> {
   /** Sin contorno solo donde otro borde ya lo cumple (la ficha). */
   outline?: boolean;
   /** Nombre accesible propio; por defecto «agua y cobijo, Etapa Prototipo». Con `decorative`, ninguno. */

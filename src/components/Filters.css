@@ -7,7 +7,7 @@
 }
 
 .filter-axis[aria-pressed='true'] {
-  border-block-end: var(--stroke-zone) solid var(--text);
+  border-block-end: var(--stroke-mark) solid var(--text);
 }
 
 fieldset > .filter-axis + .filter-axis {

@@ -43,7 +43,7 @@ describe('CommonActionList', () => {
     expectBlocks(container, { nesting: true });
   });
 
-  it('con `apiceInfo` de al menos dos Ápices que une, dibuja su Arco de 300 × 96 con celdas de 40', () => {
+  it('con `apiceInfo` de al menos dos Ápices que une, dibuja su Arco de 300 × 96 con discos de 40', () => {
     const info = new Map<string, { axes: Axis[]; status: ApiceStatus; name?: string }>([
       ['a1', { axes: ['agua'], status: 'idea', name: 'Uno' }],
       ['a2', { axes: ['cobijo'], status: 'prototipo', name: 'Dos' }],

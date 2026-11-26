@@ -4,15 +4,19 @@
 // Cada Ápice ocupa una celda y, si la zona tiene más de las que caben, la central pasa a ser el «+N». Los niveles
 // alejados dibujan la celda de resolución 6 o 4 que reúne a las zonas. Puro, sin React ni DOM; las celdas salen de
 // `h3cells.ts`, que es lo único que conoce la biblioteca.
+// Forma redonda (sistema «APICCA · Mapa» v2, 25-11-2026; RF-4 (021) · 4.3, D-T17 (021)): la escala es local, para que la
+// celda de resolución 8 del centro del conjunto mida R px de radio (`MAP_CELL.radius`, 46; 25,5 en teléfono) dondequiera
+// que caiga (las celdas H3 miden distinto según el lugar). Cada celda lleva su disco de 0,8 de su radio real (sin pasar de
+// 1 px antes de su borde, porque las celdas H3 no son regulares); cada zona, el radio de su anillo envolvente y sus celdas
+// vacías, que se dibujan como puntos (`zoneDots`).
+import { MAP_CELL } from './identity/tokens';
 import {
   LEVEL_RESOLUTION,
   cellBoundary,
   cellCenter,
   cellOfPoint,
-  cellsAround,
   edgeKm,
   isCellOf,
-  outlineOf,
   zoneCells,
   zoneCode,
 } from './h3cells';
@@ -43,6 +47,11 @@ export interface MapCell {
   x: number;
   y: number;
   points: readonly MapVertex[];
+  /**
+   * Radio del disco que la dibuja, en píxeles: 0,8 del radio real de la celda proyectada (`MAP_CELL.disc`), sin pasar de
+   * 1 px antes del borde más cercano de la celda (`DISC_AIR`).
+   */
+  disc: number;
 }
 
 /** La celda de un Ápice. */
@@ -50,7 +59,8 @@ export interface MapSpot extends MapPlace, MapCell {}
 
 /**
  * Zona: una celda H3 de resolución 7 con sus siete celdas (RF-6 (021)). `spots` lleva los Ápices a la vista y `more`,
- * cuántos no caben; en ese caso la celda central es el «+N» (`moreCell`) y los Ápices van en el anillo.
+ * cuántos no caben; en ese caso la celda central es el «+N» (`moreCell`) y los Ápices van en el anillo. Se dibuja como
+ * un anillo envolvente de radio `ring` con un punto por cada celda de `empty`.
  */
 export interface MapBlock {
   /** La celda de la zona. */
@@ -67,10 +77,13 @@ export interface MapBlock {
   spots: MapSpot[];
   more: number;
   moreCell: MapCell | null;
-  /** El borde exterior de las siete celdas. */
-  outline: readonly MapVertex[];
-  /** Dónde se apoya el rótulo de la zona: centrado, justo encima del borde. */
-  label: { x: number; y: number };
+  /**
+   * Radio del anillo envolvente, en píxeles (`radioAnillo` del sistema, `ringRadius` de `mapShape.ts`): del centro de la
+   * zona al borde del disco más lejano, más máx(3, 0,11 R).
+   */
+  ring: number;
+  /** Las celdas de la zona sin Ápice ni «+N»: cada una es un punto de la trama. */
+  empty: MapCell[];
 }
 
 /** Grupo de un nivel alejado (RF-7 (021) · 7.2): una celda de resolución 6 o 4. `unlocated` marca el de los Ápices sin ubicación (RF-9 (021)). */
@@ -126,14 +139,6 @@ export interface MapViewport {
   height: number;
 }
 
-/**
- * Píxeles por kilómetro de cada nivel: cada uno, siete veces más lejos que el anterior (RF-7 (021) · 7.1), así que la
- * celda de cada nivel mide lo mismo en pantalla (unos 53 px de arista).
- */
-export const LEVEL_SCALE: readonly [number, number, number] = [100, 100 / 7, 100 / 49];
-
-/** Ancho aproximado de una celda del nivel cercano, en píxeles: lo que una columna central del mapa deja a un Ápice. */
-export const CELL_WIDTH = Math.round(Math.sqrt(3) * edgeKm(LEVEL_RESOLUTION[0]) * LEVEL_SCALE[0]);
 /** Clave del grupo de los Ápices sin ubicación. */
 export const UNLOCATED_KEY = 'sin-ubicar';
 
@@ -144,6 +149,14 @@ const TERRAIN_PADDING = 12;
 /** Cuánto sube un rótulo sobre su borde; cuenta para lo que ocupa el mapa. */
 const LABEL_HEIGHT = 30;
 const LABEL_WIDTH = 190;
+/**
+ * Lo que los rótulos de zona (`mapLabels.ts`) piden fuera del anillo: los de arriba y abajo van a 4 px de él y miden 18 px
+ * de alto; a lo ancho, la mitad del rótulo más largo («Zona 092A · 300 Ápices», unos 160 px).
+ */
+const ZONE_LABEL_ROOM = 24;
+const ZONE_LABEL_HALF = 80;
+/** Cada nivel alejado, siete veces más lejos que el anterior (RF-7 (021) · 7.1): su celda mide en pantalla lo mismo. */
+const LEVEL_STEP = 7;
 
 const CELL_PATTERN = /^[0-9a-f]{15}$/;
 const RESOLUTION_SHIFT = 52n;
@@ -263,14 +276,47 @@ const orNull = (bounds: MapBounds): MapBounds | null => (Number.isFinite(bounds.
 const withLabel = (bounds: MapBounds, x: number, y: number, centered: boolean): MapBounds =>
   grow(bounds, centered ? x - LABEL_WIDTH / 2 : x, y - LABEL_HEIGHT, centered ? x + LABEL_WIDTH / 2 : x + LABEL_WIDTH, y);
 
-/** Proyecta una celda H3 al lienzo. */
+/** El radio medio de unos vértices alrededor de su centro: lo que mide de radio la celda real, ya proyectada. */
+function meanRadius(x: number, y: number, points: readonly MapVertex[]): number {
+  if (points.length === 0) return 0;
+  return points.reduce((sum, [px, py]) => sum + Math.hypot(px - x, py - y), 0) / points.length;
+}
+
+/** La distancia de un punto al borde más cercano de un polígono: el disco más grande que cabe en la celda alrededor de él. */
+function insetRadius(x: number, y: number, points: readonly MapVertex[]): number {
+  let least = Infinity;
+  points.forEach(([ax, ay], index) => {
+    const [bx, by] = points[(index + 1) % points.length]!;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const length = dx * dx + dy * dy;
+    const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / length));
+    least = Math.min(least, Math.hypot(x - (ax + t * dx), y - (ay + t * dy)));
+  });
+  return least;
+}
+
+/**
+ * Propuesta del asistente (25-11-2026): el disco queda al menos a 1 px del borde de su celda. La referencia dibuja hexágonos
+ * regulares, donde 0,8 R deja 6 px entre discos vecinos (√3 R − 1,6 R); las celdas H3 reales no lo son, y en Buenos Aires dos
+ * centros vecinos quedan a 72 px con R = 46: dos discos de 36,8 se tocarían. Como cada disco queda dentro de su celda con 1 px
+ * de aire, entre dos discos cualesquiera quedan 2 px o más. En las celdas casi regulares (Bogotá) no cambia nada.
+ */
+const DISC_AIR = 1;
+
+/** El disco de una celda: 0,8 de su radio real, sin pasar de `DISC_AIR` antes de su borde. */
+const discOf = (x: number, y: number, points: readonly MapVertex[]): number =>
+  Math.max(0, Math.min(MAP_CELL.disc * meanRadius(x, y, points), insetRadius(x, y, points) - DISC_AIR));
+
+/** Proyecta una celda H3 al lienzo, con su disco (`discOf`). */
 export function drawCell(cell: string, origin: Point, scale: number): MapCell {
   const project = (point: Point): MapVertex => {
     const { x, y } = projectKm(point, origin);
     return [x * scale, y * scale];
   };
   const center = project(cellCenter(cell));
-  return { cell, x: center[0], y: center[1], points: cellBoundary(cell).map(project) };
+  const points = cellBoundary(cell).map(project);
+  return { cell, x: center[0], y: center[1], points, disc: discOf(center[0], center[1], points) };
 }
 
 /** Un hexágono de punta arriba, como las celdas de resolución par: para lo que no tiene celda H3 (el terreno sin ubicar). */
@@ -279,44 +325,81 @@ function syntheticCell(cell: string, x: number, y: number, radius: number): MapC
     const angle = (Math.PI / 3) * k - Math.PI / 2;
     return [x + radius * Math.cos(angle), y + radius * Math.sin(angle)];
   });
-  return { cell, x, y, points };
+  return { cell, x, y, points, disc: MAP_CELL.disc * radius };
 }
 
-/** Lo que ocupa una zona dibujada, con su rótulo. */
+/**
+ * Radio real, en kilómetros, de la celda del nivel que contiene a `origin`: la media de las distancias de su centro a sus
+ * vértices, en la proyección local. Si la biblioteca no da la celda, el promedio mundial (`edgeKm`).
+ */
+function levelRadiusKm(origin: Point, level: MapLevel): number {
+  const resolution = LEVEL_RESOLUTION[level];
+  try {
+    const cell = cellOfPoint(origin, resolution);
+    const center = projectKm(cellCenter(cell), origin);
+    const points = cellBoundary(cell).map((point): MapVertex => {
+      const { x, y } = projectKm(point, origin);
+      return [x, y];
+    });
+    const km = meanRadius(center.x, center.y, points);
+    if (km > 0) return km;
+  } catch {
+    // Sigue con el promedio.
+  }
+  return edgeKm(resolution);
+}
+
+/**
+ * Píxeles por kilómetro de un nivel (RF-7 (021) · 7.1, sistema v2): la celda de resolución 8 que contiene a `origin` mide
+ * `radius` px de radio en el nivel cercano, y cada nivel alejado divide la escala entre siete.
+ */
+function levelScale(origin: Point, level: MapLevel, radius: number): number {
+  return radius / levelRadiusKm(origin, 0) / LEVEL_STEP ** level;
+}
+
+/** El margen del anillo por fuera del disco más lejano: máx(3, 0,11 R) (`ringRadius` de `mapShape.ts`). */
+const ringGap = (radius: number): number => Math.max(3, 0.11 * radius);
+
+/** Lo que ocupa una zona dibujada: la caja de su anillo y, por fuera, el espacio de su rótulo (`mapLabels.ts`). */
 export function blockBounds(block: MapBlock): MapBounds {
-  return withLabel(growPoints(EMPTY_BOUNDS, block.outline), block.label.x, block.label.y, true);
+  const half = Math.max(block.ring, ZONE_LABEL_HALF);
+  return {
+    minX: block.x - half,
+    minY: block.y - block.ring - ZONE_LABEL_ROOM,
+    maxX: block.x + half,
+    maxY: block.y + block.ring + ZONE_LABEL_ROOM,
+  };
 }
 
 function layoutBlocks(zones: readonly ZoneEntry[], unlocated: readonly string[], origin: Point, scale: number): MapLayout {
-  const radius = edgeKm(LEVEL_RESOLUTION[0]) * scale;
+  const radius = levelRadiusKm(origin, 0) * scale;
   let bounds = EMPTY_BOUNDS;
   const blocks = zones
     .map((zone): MapBlock => {
       const cells = zoneCells(zone.key);
       const drawn = cells.map((cell) => drawCell(cell, origin, scale));
-      const [middle, ...ring] = drawn;
-      const room = ring.length;
+      const [middle, ...around] = drawn;
+      const room = around.length;
       // Con más Ápices que celdas, la central pasa a ser el «+N» y los Ápices van en el anillo.
       const overflow = zone.ids.length > drawn.length;
-      const slots = overflow ? ring : drawn;
+      const slots = overflow ? around : drawn;
       const spots = slots.slice(0, zone.ids.length).map((cell, index): MapSpot => ({ id: zone.ids[index] ?? '', ...cell }));
-      const outline = outlineOf(cells).map((point): MapVertex => {
-        const { x, y } = projectKm(point, origin);
-        return [x * scale, y * scale];
-      });
-      const box = growPoints(EMPTY_BOUNDS, outline);
+      const x = middle?.x ?? 0;
+      const y = middle?.y ?? 0;
+      // Del centro de la zona al borde del disco más lejano, más el margen (`radioAnillo` del sistema).
+      const reach = drawn.reduce((most, cell) => Math.max(most, Math.hypot(cell.x - x, cell.y - y) + cell.disc), 0);
       return {
         key: zone.key,
         code: zoneCode(zone.key),
-        x: middle?.x ?? 0,
-        y: middle?.y ?? 0,
+        x,
+        y,
         ids: zone.ids,
         cells,
         spots,
         more: overflow ? zone.ids.length - Math.min(room, zone.ids.length) : 0,
         moreCell: overflow && middle ? middle : null,
-        outline,
-        label: { x: (box.minX + box.maxX) / 2, y: box.minY - 6 },
+        ring: reach + ringGap(radius),
+        empty: overflow ? [] : drawn.slice(zone.ids.length),
       };
     })
     .sort(byPlace);
@@ -355,7 +438,7 @@ function layoutBlocks(zones: readonly ZoneEntry[], unlocated: readonly string[],
 
 function layoutGroups(zones: readonly ZoneEntry[], unlocated: readonly string[], origin: Point, level: 1 | 2, scale: number): MapLayout {
   const resolution = LEVEL_RESOLUTION[level];
-  const radius = edgeKm(resolution) * scale;
+  const radius = levelRadiusKm(origin, level) * scale;
   const byParent = new Map<string, string[]>();
   for (const zone of zones) {
     const key = parentCell(zone.key, resolution);
@@ -381,18 +464,21 @@ function layoutGroups(zones: readonly ZoneEntry[], unlocated: readonly string[],
 }
 
 /**
- * Dónde va cada Ápice en el nivel pedido (RF-5 (021) · 5.3, RF-6 (021), RF-7 (021) · 7.2, RF-9 (021) · 9.1). `scale`
- * solo se cambia en el nivel más lejano, cuando el conjunto no cabe (RF-7 (021) · 7.4).
+ * Dónde va cada Ápice en el nivel pedido (RF-5 (021) · 5.3, RF-6 (021), RF-7 (021) · 7.2, RF-9 (021) · 9.1). Sin `scale`,
+ * la escala es la local del nivel: la celda de resolución 8 del centro del conjunto mide `radius` px de radio (R = 46 en
+ * escritorio, 25,5 en teléfono), dividida entre siete por nivel. `scale` solo se pasa para conservar un encuadre o para
+ * alejar el nivel más lejano cuando el conjunto no cabe (RF-7 (021) · 7.4).
  */
-export function layoutMap(apices: readonly MapApice[], level: MapLevel, scale: number = LEVEL_SCALE[level]): MapLayout {
+export function layoutMap(
+  apices: readonly MapApice[],
+  level: MapLevel,
+  scale?: number,
+  radius: number = MAP_CELL.radius,
+): MapLayout {
   const { zones, unlocated, origin } = zonesOf(apices);
-  return level === 0 ? layoutBlocks(zones, unlocated, origin, scale) : layoutGroups(zones, unlocated, origin, level, scale);
+  const pxPerKm = scale ?? levelScale(origin, level, radius);
+  return level === 0 ? layoutBlocks(zones, unlocated, origin, pxPerKm) : layoutGroups(zones, unlocated, origin, level, pxPerKm);
 }
-
-/** Cuántos anillos de celdas, a lo más, se piden para teselar la ventana: más allá, las celdas ya no se distinguen. */
-const TESSELLATION_RING_LIMIT = 45;
-/** Radio mínimo, en píxeles, para que valga la pena dibujar el teselado vacío. */
-const TESSELLATION_MIN_RADIUS = 4;
 
 /** Un área del lienzo, en píxeles: su centro y su tamaño. */
 export interface MapArea {
@@ -402,62 +488,50 @@ export interface MapArea {
   height: number;
 }
 
-/**
- * El teselado vacío que se ve debajo del mapa (sistema «APICCA · Mapa»: «el teselado siempre se ve»): las celdas H3 del
- * nivel que tocan el área, como un solo trazado SVG (`d`). Las celdas con contenido se pintan encima. Vacío si las
- * celdas serían menores de lo que se distingue.
- */
-export function tessellationPath(layout: MapLayout, area: MapArea): string {
-  if (layout.radius < TESSELLATION_MIN_RADIUS || area.width <= 0 || area.height <= 0) return '';
-  const resolution = LEVEL_RESOLUTION[layout.level];
-  const reach = Math.hypot(area.width, area.height) / 2 + 2 * layout.radius;
-  const rings = Math.min(TESSELLATION_RING_LIMIT, Math.ceil(reach / (1.5 * layout.radius)) + 1);
-  const centre = unprojectKm({ x: area.x / layout.scale, y: area.y / layout.scale }, layout.origin);
-  const slack = 2 * layout.radius;
-  const round = (value: number): number => Math.round(value * 10) / 10;
-  let d = '';
-  for (const cell of cellsAround(centre, resolution, rings)) {
-    const middle = projectKm(cellCenter(cell), layout.origin);
-    if (Math.abs(middle.x * layout.scale - area.x) > area.width / 2 + slack || Math.abs(middle.y * layout.scale - area.y) > area.height / 2 + slack) continue;
-    const vertices = cellBoundary(cell).map((point) => {
-      const { x, y } = projectKm(point, layout.origin);
-      return `${round(x * layout.scale)} ${round(y * layout.scale)}`;
-    });
-    d += `M${vertices.join('L')}Z`;
-  }
-  return d;
+/** Un punto de la trama: el centro de una celda vacía y su radio, en píxeles. */
+export interface MapDot {
+  x: number;
+  y: number;
+  r: number;
 }
 
 /**
- * El teselado «que flota» (sistema «APICCA · Mapa»: el mapa no es una trama infinita, solo existen las zonas): lo mismo
- * que `tessellationPath`, pero solo con las celdas de las zonas dibujadas, como un solo trazado SVG (`d`). Cada zona
- * aporta sus siete celdas de resolución 8 (la central y el anillo, `block.cells`) y nada más; sin zonas, `''`. Usa la
- * misma proyección, el mismo marco (`layout.origin`, `layout.scale`) y el mismo redondeo que `tessellationPath`, así que
- * una celda sale con los mismos vértices en ambos trazados. Como en aquel, una celda se recorta si su centro cae a más de
- * dos radios de la ventana `area`; los hexágonos que asoman por el borde se conservan enteros.
- *
- * Solo en el nivel cercano (0). En los niveles alejados (1 y 2) devuelve `''` a propósito: ahí cada grupo ya es una sola
- * celda dibujada (res. 6 o 4) y no hay celdas vacías debajo; una trama bajo los grupos repetiría su contorno. También
- * devuelve `''` si las celdas serían menores de lo que se distingue o el área no tiene tamaño. Las celdas con contenido
- * (Ápices, «+N») se pintan encima, como con `tessellationPath`; el terreno de los Ápices sin ubicación no tiene celdas H3
- * y no cuenta.
+ * La trama de la forma redonda (sistema v2: «un punto por celda vacía, solo dentro de las zonas»): un punto de r 2,4
+ * (`MAP_CELL.dot`) en el centro de cada celda de zona sin Ápice ni «+N». Solo en el nivel cercano; en los alejados cada
+ * grupo ya es una sola celda y no hay celdas vacías debajo.
  */
-export function zonesTessellationPath(layout: MapLayout, area: MapArea): string {
-  if (layout.level !== 0 || layout.radius < TESSELLATION_MIN_RADIUS || area.width <= 0 || area.height <= 0) return '';
-  const slack = 2 * layout.radius;
-  const round = (value: number): number => Math.round(value * 10) / 10;
-  const seen = new Set<string>();
-  let d = '';
-  for (const block of layout.blocks) {
-    for (const cell of block.cells) {
-      if (seen.has(cell)) continue;
-      seen.add(cell);
-      const drawn = drawCell(cell, layout.origin, layout.scale);
-      if (Math.abs(drawn.x - area.x) > area.width / 2 + slack || Math.abs(drawn.y - area.y) > area.height / 2 + slack) continue;
-      d += `M${drawn.points.map(([x, y]) => `${round(x)} ${round(y)}`).join('L')}Z`;
-    }
+export function zoneDots(layout: MapLayout): MapDot[] {
+  if (layout.level !== 0) return [];
+  return layout.blocks.flatMap((block) => block.empty.map((cell): MapDot => ({ x: cell.x, y: cell.y, r: MAP_CELL.dot })));
+}
+
+/** Lo que decide la zona marcada: el Ápice elegido, el que está bajo el puntero y el que tiene el foco del teclado. */
+export interface MarkedZoneInput {
+  /** El Ápice elegido (también si va dentro del «+N»). */
+  selected: string | null;
+  /** El Ápice, o la zona del «+N» (su clave), bajo el puntero. */
+  pointer: string | null;
+  /** El Ápice, o la zona del «+N», con el foco del teclado. */
+  keyboard: string | null;
+  /** Hay una Acción Común elegida o Ápices marcados en «Conectar»: ninguna zona se marca. */
+  suppressed: boolean;
+}
+
+/**
+ * La zona marcada, que lleva el anillo y el rótulo en tinta (decisión de MangleRojo, 25-11-2026, en el sistema v2): la
+ * del Ápice elegido, o la del que está bajo el puntero, o la del que tiene el foco del teclado, en ese orden. El primero
+ * que está en el mapa decide; si está en «Sin ubicación», ninguna. `null` en los niveles alejados y con `suppressed`.
+ * Devuelve la clave de la zona.
+ */
+export function markedZone(layout: MapLayout, { selected, pointer, keyboard, suppressed }: MarkedZoneInput): string | null {
+  if (suppressed || layout.level !== 0) return null;
+  for (const id of [selected, pointer, keyboard]) {
+    if (id === null) continue;
+    const block = layout.blocks.find((candidate) => candidate.key === id || candidate.ids.includes(id));
+    if (block !== undefined) return block.key;
+    if (layout.terrain?.spots.some((spot) => spot.id === id) === true) return null;
   }
-  return d;
+  return null;
 }
 
 const fitsIn = (bounds: MapBounds, viewport: MapViewport, margin: number): boolean =>
@@ -484,17 +558,22 @@ const MAX_FAR_STEPS = 48;
  * Encuadre inicial: el nivel más cercano en que caben todos los Ápices; si no caben ni en el más lejano, ese nivel se
  * aleja hasta que quepan (RF-7 (021) · 7.4).
  */
-export function frameMap(apices: readonly MapApice[], viewport: MapViewport, margin: number = FRAME_MARGIN): MapFrame {
-  let layout = layoutMap(apices, 0);
-  if (layout.bounds === null) return { level: 0, scale: LEVEL_SCALE[0], x: 0, y: 0 };
+export function frameMap(
+  apices: readonly MapApice[],
+  viewport: MapViewport,
+  margin: number = FRAME_MARGIN,
+  radius: number = MAP_CELL.radius,
+): MapFrame {
+  let layout = layoutMap(apices, 0, undefined, radius);
+  if (layout.bounds === null) return { level: 0, scale: layout.scale, x: 0, y: 0 };
   for (const level of [0, 1, 2] as const) {
-    layout = layoutMap(apices, level);
+    if (level !== 0) layout = layoutMap(apices, level, undefined, radius);
     if (layout.bounds !== null && fitsIn(layout.bounds, viewport, margin)) return centered(layout, layout.bounds);
   }
-  let scale = LEVEL_SCALE[2];
+  let { scale } = layout;
   for (let step = 0; step < MAX_FAR_STEPS; step += 1) {
     scale *= 0.8;
-    layout = layoutMap(apices, 2, scale);
+    layout = layoutMap(apices, 2, scale, radius);
     if (layout.bounds !== null && fitsIn(layout.bounds, viewport, margin)) break;
   }
   return centered(layout, layout.bounds ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 });
@@ -509,8 +588,9 @@ export function frameOn(
   ids: readonly string[],
   viewport: MapViewport,
   margin: number = FRAME_MARGIN,
+  radius: number = MAP_CELL.radius,
 ): MapFrame {
-  const layout = layoutMap(apices, 0);
+  const layout = layoutMap(apices, 0, undefined, radius);
   const wanted = new Set(ids);
   const places: { x: number; y: number; bounds: MapBounds }[] = [];
   for (const block of layout.blocks) {
@@ -524,7 +604,7 @@ export function frameOn(
       bounds: { minX: terrain.x, minY: terrain.y - LABEL_HEIGHT, maxX: terrain.x + terrain.width, maxY: terrain.y + terrain.height },
     });
   }
-  if (places.length === 0) return frameMap(apices, viewport, margin);
+  if (places.length === 0) return frameMap(apices, viewport, margin, radius);
   const bounds = places.reduce((all, place) => grow(all, place.bounds.minX, place.bounds.minY, place.bounds.maxX, place.bounds.maxY), EMPTY_BOUNDS);
   const frame = centered(layout, bounds);
   if (fitsIn(bounds, viewport, margin)) return frame;
@@ -563,7 +643,8 @@ function contentCenters(layout: MapLayout): { x: number; y: number }[] {
  * (en proporción a la escala) y la ventana nunca queda vacía; si en ese nivel caben todos los Ápices en la ventana pero el centro
  * conservado deja alguno fuera o recortado, se encuadra todo centrado, como `frameMap`. Con `anchorId` (el Ápice elegido) y a la vista en ese nivel,
  * el centro va a él. Si el centro conservado no deja ninguna zona, grupo o terreno dentro de la ventana, va al contenido más
- * cercano a ese centro. `farScale` es la escala del nivel más lejano cuando hubo que alejarlo para que cupiera todo.
+ * cercano a ese centro. `farScale` es la escala del nivel más lejano cuando hubo que alejarlo para que cupiera todo; `radius`,
+ * el R de la escala local (`layoutMap`).
  */
 export function frameAtLevel(
   apices: readonly MapApice[],
@@ -572,11 +653,12 @@ export function frameAtLevel(
   viewport: MapViewport,
   anchorId: string | null = null,
   farScale?: number,
+  radius: number = MAP_CELL.radius,
 ): MapFrame {
   if (from.level === wanted) return from;
-  const scale = wanted === 2 && farScale !== undefined ? farScale : LEVEL_SCALE[wanted];
+  const layout = layoutMap(apices, wanted, wanted === 2 ? farScale : undefined, radius);
+  const { scale } = layout;
   const kept: MapFrame = { level: wanted, scale, x: (from.x * scale) / from.scale, y: (from.y * scale) / from.scale };
-  const layout = layoutMap(apices, wanted, scale);
   if (anchorId !== null) {
     const anchor = placeOfId(layout, anchorId);
     if (anchor !== null) return { ...kept, x: anchor.x, y: anchor.y };
@@ -596,7 +678,7 @@ export function frameAtLevel(
   return { ...kept, x: nearest.x, y: nearest.y };
 }
 
-/** Lo que ocupan los Ápices pedidos en un nivel: sus celdas, la zona entera si uno va en el «+N», o sus grupos. `null` si ninguno está. */
+/** Lo que ocupan los Ápices pedidos en un nivel: sus celdas, el anillo de la zona si uno va en el «+N», o sus grupos. `null` si ninguno está. */
 function boundsOfIds(layout: MapLayout, wanted: ReadonlySet<string>): MapBounds | null {
   let bounds = EMPTY_BOUNDS;
   for (const block of layout.blocks) {
@@ -607,8 +689,8 @@ function boundsOfIds(layout: MapLayout, wanted: ReadonlySet<string>): MapBounds 
       if (spot) bounds = growPoints(bounds, spot.points);
       else hidden = true;
     }
-    // Un Ápice que va en el «+N» no tiene celda propia: se toma toda la zona.
-    if (hidden) bounds = growPoints(bounds, block.outline);
+    // Un Ápice que va en el «+N» no tiene celda propia: se toma toda la zona, hasta su anillo.
+    if (hidden) bounds = grow(bounds, block.x - block.ring, block.y - block.ring, block.x + block.ring, block.y + block.ring);
   }
   for (const spot of layout.terrain?.spots ?? []) if (wanted.has(spot.id)) bounds = growPoints(bounds, spot.points);
   for (const group of layout.groups) if (group.ids.some((id) => wanted.has(id))) bounds = growPoints(bounds, group.points);
@@ -623,7 +705,7 @@ function boundsOfIds(layout: MapLayout, wanted: ReadonlySet<string>): MapBounds 
  * ignoran; si no queda ninguno, devuelve el encuadre inicial (RF-7 (021) · 7.4).
  * Con `reservedBottom` (D-12 (024)), el borde de abajo de la ventana está ocupado por la tarjeta del recorrido: el ajuste se
  * mide con el área libre y el centro baja la mitad de lo reservado, de modo que los Ápices quedan en medio del área libre.
- * Con 0, que es lo normal, no cambia nada.
+ * Con 0, que es lo normal, no cambia nada. `radius` es el R de la escala local (`layoutMap`).
  */
 export function frameFit(
   apices: readonly MapApice[],
@@ -632,10 +714,11 @@ export function frameFit(
   margin: number = FRAME_MARGIN,
   drawn?: (layout: MapLayout) => boolean,
   reservedBottom: number = 0,
+  radius: number = MAP_CELL.radius,
 ): MapFrame {
   const known = new Set(apices.map((apice) => apice.id));
   const wanted = new Set(ids.filter((id) => known.has(id)));
-  if (wanted.size === 0) return frameMap(apices, viewport, margin);
+  if (wanted.size === 0) return frameMap(apices, viewport, margin, radius);
   const reserved = Math.max(0, reservedBottom);
   const free: MapViewport = { width: viewport.width, height: Math.max(1, viewport.height - reserved) };
   const lowered = (frame: MapFrame): MapFrame => (reserved === 0 ? frame : { ...frame, y: frame.y + reserved / 2 });
@@ -661,17 +744,18 @@ export function frameFit(
     seen.first ??= frame;
     return drawn === undefined || drawn(layout) ? frame : null;
   };
+  let layout = layoutMap(apices, 0, undefined, radius);
   for (const level of [0, 1, 2] as const) {
-    const frame = consider(layoutMap(apices, level));
+    if (level !== 0) layout = layoutMap(apices, level, undefined, radius);
+    const frame = consider(layout);
     if (frame !== null) return frame;
   }
   // Sin un nivel donde quepan y se dibuje: si caben en alguno (sin dibujarse), el más cercano donde se dibuja, aunque no quepa, gana.
   if (seen.first !== null) return seen.apart ?? seen.first;
-  let layout = layoutMap(apices, 2);
-  let scale: number = LEVEL_SCALE[2];
+  let { scale } = layout;
   for (let step = 0; step < MAX_FAR_STEPS; step += 1) {
     scale *= 0.8;
-    layout = layoutMap(apices, 2, scale);
+    layout = layoutMap(apices, 2, scale, radius);
     const bounds = boundsOfIds(layout, wanted);
     if (bounds !== null && fitsIn(bounds, free, margin)) break;
   }

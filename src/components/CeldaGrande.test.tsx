@@ -17,16 +17,20 @@ describe('CeldaGrande', () => {
     expect(container.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('E3 · Celda: mide el ancho dado, con el alto de un hexágono de punta plana', () => {
+  it('E3 · Celda · forma redonda: mide el diámetro dado, de ancho y de alto', () => {
     const { container } = render(<CeldaGrande axes={['agua']} status="idea" ancho={280} />);
     const svg = container.querySelector('svg')!;
     expect(svg.getAttribute('width')).toBe('280');
-    expect(Number(svg.getAttribute('height'))).toBeCloseTo((280 * Math.sqrt(3)) / 2, 5);
+    expect(svg.getAttribute('height')).toBe('280');
   });
 
-  it('E3 · Celda: lleva franjas recortadas al hexágono y contorno', () => {
+  it('E3 · Celda · forma redonda: lleva franjas recortadas al círculo y un contorno circular', () => {
     const { container } = render(<CeldaGrande axes={['agua', 'alimento']} status="prototipo" ancho={280} />);
-    expect(container.querySelector('clipPath')).not.toBeNull();
-    expect(container.querySelector('.celda__contorno')).not.toBeNull();
+    expect(container.querySelector('clipPath circle')).not.toBeNull();
+    expect(container.querySelector('clipPath polygon')).toBeNull();
+    const contorno = container.querySelector('circle.celda__contorno')!;
+    expect(contorno).not.toBeNull();
+    expect(container.querySelector('polygon')).toBeNull();
+    expect(Number(contorno.getAttribute('r'))).toBeCloseTo(139, 5);
   });
 });

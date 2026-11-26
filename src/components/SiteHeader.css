@@ -102,7 +102,7 @@ a.account-entry {
   text-decoration: none;
 }
 
-/* La celda de la cuenta: hexágono de contorno de tinta, sin relleno, con la inicial centrada (rótulo en tinta). */
+/* La celda de la cuenta: círculo de contorno de tinta de 2 px, sin relleno, con la inicial centrada (rótulo en tinta). Propuesta del asistente (forma redonda, 25-11-2026). */
 .account-celda {
   position: relative;
   display: inline-flex;
@@ -116,11 +116,10 @@ a.account-entry {
   display: block;
 }
 
-.account-celda__forma polygon {
+.account-celda__forma circle {
   fill: none;
   stroke: var(--text);
   stroke-width: 2px;
-  stroke-linejoin: miter;
 }
 
 .account-celda__letra {
@@ -135,7 +134,7 @@ a.account-entry {
 }
 
 @media (forced-colors: active) {
-  .account-celda__forma polygon {
+  .account-celda__forma circle {
     stroke: CanvasText;
   }
 }

@@ -44,7 +44,7 @@ async function rasterize(svg: SVGSVGElement): Promise<boolean[]> {
   copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   copy.setAttribute('width', String(SIDE));
   copy.setAttribute('height', String(SIDE));
-  copy.querySelector('.glifo__losa')?.remove();
+  copy.querySelector('.glifo__disco')?.remove();
   const path = copy.querySelector('path')!;
   path.setAttribute('fill', '#000');
   const image = new Image();
@@ -141,7 +141,7 @@ describe.each(THEMES)('con colores forzados en el tema %s', (theme) => {
     const text = getComputedStyle(probe).color;
     probe.remove();
     for (const icon of host.querySelectorAll('svg.glifo')) {
-      const tile = getComputedStyle(icon.querySelector('.glifo__losa')!);
+      const tile = getComputedStyle(icon.querySelector('.glifo__disco')!);
       const shape = getComputedStyle(icon.querySelector('.glifo__forma')!);
       expect(tile.fill).toBe(canvas);
       expect(shape.fill).toBe(text);

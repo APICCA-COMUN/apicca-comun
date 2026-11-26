@@ -84,4 +84,23 @@ describe('LeyendaControl', () => {
     expect(encendido.querySelector('.leyenda-control__glifo')).not.toBeNull();
     expect(apagado.querySelector('.leyenda-control__glifo--apagado')).not.toBeNull();
   });
+
+  it('E3 · Celda · forma redonda: los ejes, las Etapas y los niveles son discos (círculos), sin polígonos', () => {
+    const { container } = render(<LeyendaControl {...base} ejes={['agua']} etapa="prototipo" nivel={1} onNivel={() => {}} />);
+    expect(container.querySelector('polygon')).toBeNull();
+    // Un eje encendido, uno apagado y la Etapa llevan su círculo; el glifo suelto no lleva disco propio.
+    expect(screen.getByRole('button', { name: 'Agua' }).querySelector('circle.celda__poligono')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Energía' }).querySelector('circle.celda__poligono')).not.toBeNull();
+    expect(screen.getByRole('button', { name: /Etapa Prototipo/ }).querySelector('circle.celda__contorno')).not.toBeNull();
+    const grupo = screen.getByRole('group', { name: 'Nivel' });
+    const diametros = within(grupo)
+      .getAllByRole('button')
+      .map((boton) => boton.querySelector('svg')!.getAttribute('width'));
+    // De Alejar a Acercar: 16, 24 y 32 px.
+    expect(diametros).toEqual(['16', '24', '32']);
+    for (const boton of within(grupo).getAllByRole('button')) {
+      const svg = boton.querySelector('svg')!;
+      expect(svg.getAttribute('height')).toBe(svg.getAttribute('width'));
+    }
+  });
 });

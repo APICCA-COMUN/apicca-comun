@@ -13,7 +13,7 @@
   align-self: flex-start;
 }
 
-/* «E3 · Celda»: la fila del Ápice en la vista de lista (`ApiceCard`). `.c-dato` pone el filete suave y el aire; la celda de 56 px
+/* «E3 · Celda»: la fila del Ápice en la vista de lista (`ApiceCard`). `.c-dato` pone el filete suave y el aire; el disco de 56 px
    queda a la izquierda y el cuerpo ocupa el resto. Sin caja. Solo tokens. */
 .apice-card {
   gap: 14px;
@@ -90,7 +90,7 @@
   text-transform: uppercase;
 }
 
-/* La fila del Ápice en la columna de Inicio («E3 · Celda»): `.c-fila` de 26 px (`piezas.css`) con su celda de 30 px, el
+/* La fila del Ápice en la columna de Inicio («E3 · Celda»): `.c-fila` de 26 px (`piezas.css`) con su disco de 26 px, el
    nombre y la zona como rótulo suave. Sin filete entre filas ni caja. El Ápice que se está viendo va subrayado, no solo en
    otro tono. La celda de una fila atenuada por el filtro se apaga igual que en el mapa (`data-off`). Solo tokens. */
 .apice-rows {

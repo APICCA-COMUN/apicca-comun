@@ -1,5 +1,5 @@
 // RF-4 (002) · 4.2, 4.5, D-T5 (002) · Ícono de un eje como SVG en línea: solo, con el nombre del eje como
-// nombre accesible, o en una insignia con el nombre al lado. Sistema «APICCA · Mapa» (23-11-2026): es la losa del
+// nombre accesible, o en una insignia con el nombre al lado. Sistema «APICCA · Mapa» (23-11-2026): es el disco del
 // color del eje con su glifo en `glifo-sobre-eje` (`Glifo`). Con `x` e `y` va dentro de otro SVG.
 import type { Axis } from '../../shared/domain/apice';
 import { axisIdentity } from '../../shared/domain/identity';

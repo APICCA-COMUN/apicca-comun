@@ -382,15 +382,16 @@ describe.each(THEMES)('tema %s', (theme) => {
     delete document.documentElement.dataset['theme'];
   });
 
-  it('RF-15 (019) · 15.1, D-T9 (019): la inicial va en una celda de contorno de tinta de 2 px, sin relleno, con la letra en tinta', async () => {
+  it('RF-15 (019) · 15.1, D-T9 (019): la inicial va en un disco de contorno de tinta de 2 px, sin relleno, con la letra en tinta', async () => {
     document.documentElement.dataset['theme'] = theme;
     await at(1280);
     await show('/documentacion', AUTHOR);
     const celda = host!.querySelector<HTMLElement>('.account-entry .account-celda')!;
-    const hex = getComputedStyle(celda.querySelector('polygon')!);
-    expect(hex.fill).toBe('none');
-    expect(hex.stroke).toBe(rgb(TOKENS[theme].text));
-    expect(hex.strokeWidth).toBe('2px');
+    expect(celda.querySelector('polygon')).toBeNull();
+    const disco = getComputedStyle(celda.querySelector('.account-celda__forma circle')!);
+    expect(disco.fill).toBe('none');
+    expect(disco.stroke).toBe(rgb(TOKENS[theme].text));
+    expect(disco.strokeWidth).toBe('2px');
     const style = getComputedStyle(celda.querySelector('.account-celda__letra')!);
     expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
     expect(style.color).toBe(rgb(TOKENS[theme].text));

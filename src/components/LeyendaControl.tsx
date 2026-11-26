@@ -1,8 +1,9 @@
-// RF-15 (019) · 15.2 · «E3 · Celda» (24-11-2026, Propuesta del asistente): la leyenda es el control. Tres grupos de celdas que se tocan: «Filtrar
-// por eje» (cinco celdas con glifo), «Etapa» (tres muestras de patrón) y «Nivel» (tres hexágonos de 16, 24 y 32 px).
+// RF-15 (019) · 15.2 · «E3 · Celda» (24-11-2026, Propuesta del asistente), en forma redonda desde el sistema «APICCA · Mapa» v2 (25-11-2026): la
+// leyenda es el control. Tres grupos de discos que se tocan: «Filtrar por eje» (cinco discos de 40 px con glifo), «Etapa» (tres muestras de
+// patrón, discos de 40 px) y «Nivel» (tres círculos de 16, 24 y 32 px, de Alejar a Acercar).
 // Cada celda es un botón con `aria-pressed`, nombre accesible y un área de al menos 48 × 48 px. El color nunca es la única
 // señal: una celda de eje encendida lleva color, contorno de tinta y glifo macizo; la apagada, papel, contorno suave y
-// glifo en línea. La elegida entre las Etapas lleva contorno grueso y subrayado; el nivel activo, hexágono lleno.
+// glifo en línea. La elegida entre las Etapas lleva contorno grueso y subrayado; el nivel activo, círculo lleno de tinta y los otros solo con borde de 1,5 px.
 // Semántica del filtro: sin ejes elegidos no hay filtro y las cinco se ven encendidas (con `aria-pressed` falso); al tocar
 // un eje, el componente solo avisa (`onEje`) y quien lo usa decide. Un grupo opcional sin su manejador no se dibuja.
 import { AXES, APICE_STAGE_LABEL, APICE_STATUSES, type Axis, type ApiceStatus } from '../../shared/domain/apice';
@@ -27,9 +28,10 @@ interface LeyendaControlProps {
   onQuitar?: () => void;
 }
 
+/** Diámetro de los discos de eje y de Etapa, en px. */
 const ANCHO_CELDA = 40;
 
-/** De izquierda a derecha, del más alejado al más cercano: hexágonos de 16, 24 y 32 px. */
+/** De izquierda a derecha, del más alejado al más cercano: círculos de 16, 24 y 32 px de diámetro. */
 const NIVELES: readonly { nivel: Nivel; ancho: number; nombre: string }[] = [
   { nivel: 2, ancho: 16, nombre: 'Nivel 2, el más alejado' },
   { nivel: 1, ancho: 24, nombre: 'Nivel 1' },

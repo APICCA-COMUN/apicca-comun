@@ -1,7 +1,7 @@
 // RF-4 (002) · 4.2, 4.3, 4.5: el glifo identifica el eje por su forma, sin depender del color.
 // Sistema «APICCA · Mapa» (23-11-2026): el glifo de un eje (agua círculo, alimento trapecio, cobijo cuadrado,
-// energía triángulo, comunicación barra diagonal). Con `tile`, sobre su losa de color y en `glifo-sobre-eje`;
-// sin ella, suelto en `currentColor`. Las leyendas de Etapa y de ejes, y los siete íconos de interfaz, van aquí.
+// energía triángulo, comunicación barra diagonal). Con `tile`, sobre su disco de color (forma redonda, sistema v2, 25-11-2026; antes una
+// losa cuadrada) y en `glifo-sobre-eje`; sin él, suelto en `currentColor`. Las leyendas de Etapa y de ejes, y los siete íconos de interfaz, van aquí.
 import type { Axis, ApiceStatus } from '../../shared/domain/apice';
 import { APICE_STAGE_LABEL, APICE_STATUSES } from '../../shared/domain/apice';
 import { AXES } from '../../shared/domain/apice';
@@ -13,12 +13,12 @@ interface GlifoProps {
   axis: Axis;
   size?: number;
   mode?: GlyphMode;
-  /** Sobre la losa del color del eje (por defecto) o suelto en `currentColor`. */
+  /** Sobre el disco del color del eje (por defecto) o suelto en `currentColor`. */
   tile?: boolean;
   /** Con nombre accesible (el nombre del eje, o `label`); si no, decorativo. */
   labelled?: boolean;
   label?: string;
-  /** Proporción del semilado respecto del lado (0,29 en la losa, 0,33 suelto). */
+  /** Proporción del semilado respecto del lado (0,25 en el disco, como `ficha()` del sistema; 0,33 suelto). */
   k?: number;
   x?: number | undefined;
   y?: number | undefined;
@@ -27,12 +27,12 @@ interface GlifoProps {
 
 export function Glifo({ axis, size = 24, mode = 'macizo', tile = true, labelled = false, label, k, x, y, className }: GlifoProps) {
   const { key } = axisIdentity(axis);
-  const s = size * (k ?? (tile ? 0.29 : 0.33));
+  const s = size * (k ?? (tile ? 0.25 : 0.33));
   const g = glyph(key, size / 2, size / 2, s, mode);
   const a11y = labelled ? { role: 'img', 'aria-label': label ?? axis } : { 'aria-hidden': true as const };
   return (
     <svg
-      className={['glifo', tile && 'glifo--losa', `glifo--${key}`, className].filter(Boolean).join(' ')}
+      className={['glifo', tile && 'glifo--disco', `glifo--${key}`, className].filter(Boolean).join(' ')}
       viewBox={`0 0 ${size} ${size}`}
       width={size}
       height={size}
@@ -41,9 +41,9 @@ export function Glifo({ axis, size = 24, mode = 'macizo', tile = true, labelled 
       focusable="false"
       {...a11y}
     >
-      {/* QA #13.1: la losa lleva su contorno de 2 px (`--stroke-outline` en `--contorno-superficie`, en Superficie.css); el
-          trazo se centra en el borde, así que el rectángulo se mete 1 px (la mitad del trazo) para que no lo recorte el SVG. */}
-      {tile && <rect className="glifo__losa" x={1} y={1} width={size - 2} height={size - 2} />}
+      {/* QA #13.1: el disco lleva su contorno de 2 px (`--stroke-outline` en `--contorno-superficie`, en Superficie.css); el trazo se
+          centra en el borde, así que el radio se mete 1 px (la mitad del trazo) para que no lo recorte el SVG. */}
+      {tile && <circle className="glifo__disco" cx={size / 2} cy={size / 2} r={size / 2 - 1} />}
       {mode === 'macizo' ? (
         <path className="glifo__forma" d={g.d} />
       ) : (
@@ -71,7 +71,7 @@ export function LeyendaEtapa({ axis = 'agua', width = 116, height = 38, showRule
   );
 }
 
-/** Leyenda de ejes: losa con el glifo y el nombre del eje. */
+/** Leyenda de ejes: disco con el glifo y el nombre del eje. */
 export function LeyendaEjes({ axes = AXES, size = 22 }: { axes?: readonly Axis[]; size?: number }) {
   return (
     <ul className="leyenda-ejes" aria-label="Ejes">

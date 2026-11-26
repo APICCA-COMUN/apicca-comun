@@ -1,14 +1,14 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AXES } from '../../shared/domain/apice';
-import { AXIS_ICONS, axisIdentity } from '../../shared/domain/identity';
+import { axisIdentity, glyph } from '../../shared/domain/identity';
 import { AXIS_LABEL, AxisBadge, AxisIcon } from './AxisIcon';
 
 describe('AxisIcon y AxisBadge', () => {
-  it.each(AXES)('RF-4 (002) · 4.2, 4.5: el ícono de %s, solo, lleva el nombre del eje como nombre accesible', (axis) => {
+  it.each(AXES)('RF-4 (002) · 4.2, 4.5: el ícono de %s, solo, lleva el nombre del eje como nombre accesible y su glifo a 0,25 del lado (el disco de `ficha()`)', (axis) => {
     render(<AxisIcon axis={axis} labelled />);
     const icon = screen.getByRole('img', { name: AXIS_LABEL[axis] });
-    expect(icon.querySelector('path')!.getAttribute('d')).toBe(AXIS_ICONS[axisIdentity(axis).key].d);
+    expect(icon.querySelector('path')!.getAttribute('d')).toBe(glyph(axisIdentity(axis).key, 12, 12, 24 * 0.25).d);
     expect(icon.classList.contains(`axis-icon--${axisIdentity(axis).key}`)).toBe(true);
   });
 

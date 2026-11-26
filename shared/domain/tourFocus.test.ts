@@ -1,6 +1,8 @@
 // T-44 (021) · RF-22 (021) · 22.3 y T-11 (024) · RF-3 (024), D-1 (024), D-T3 (024): a qué Ápices lleva el mapa cada paso del recorrido.
+// Forma redonda (sistema «APICCA · Mapa» v2, 25-11-2026; RF-4 (021) · 4.3): mide con el R del mapa (`radius`).
 import { describe, expect, it } from 'vitest';
 import { layoutMap } from './hexmap';
+import { MAP_CELL } from './identity/tokens';
 import { tourFocus, tourReserve, type TourFocusApice, type TourFocusPath } from './tourFocus';
 
 const CENTRO = { cell: '8766e092affffff', lat: 4.597156, lng: -74.08474 };
@@ -110,6 +112,19 @@ describe('tourFocus', () => {
     expect(reversed).toEqual(straight);
     expect(straight.camino).toEqual(['a', 'b']); // p1 antes que p2, por id
   });
+
+  it('RF-4 (021) · 4.3: con el R del teléfono (25,5) mide en su escala: lo que no cabía con R = 46 puede caber', () => {
+    const apices = [at('a', CENTRO), at('b', VECINA), at('c', CHAPINERO)];
+    const paths = [route('p1', ['a', 'c']), route('p2', ['a', 'b'])];
+    const narrow = { width: 360, height: 420 };
+    const desk = tourFocus({ apices, paths, viewport: narrow });
+    const phone = tourFocus({ apices, paths, viewport: narrow, radius: MAP_CELL.radiusPhone });
+    expect(desk.apice).toEqual(phone.apice);
+    // Las dos respuestas son Acciones Comunes que se dibujan; la del teléfono nunca es una que no quepa donde la de R = 46 sí.
+    expect([['a', 'c'], ['a', 'b']]).toContainEqual(desk.camino);
+    expect([['a', 'c'], ['a', 'b']]).toContainEqual(phone.camino);
+    expect(tourFocus({ apices, paths, viewport: narrow, radius: MAP_CELL.radius })).toEqual(desk);
+  });
 });
 
 // T-13 (024) · RF-3 (024), D-12 (024), D-T4b (024): cuánto del borde de abajo reserva el encuadre del recorrido.
@@ -136,5 +151,13 @@ describe('tourReserve', () => {
 
   it('RF-3 (024) · D-12 (024): la reserva no se come la ventana: deja libre al menos el 40 % de su alto', () => {
     expect(tourReserve({ width: 390, height: 400 }, { left: 12, right: 310, top: 20 })).toBe(240);
+  });
+
+  it('RF-4 (021) · 4.3: la columna central mide √3 R: con R = 46, 79,7 px; con el R del teléfono, 44,2', () => {
+    // El borde derecho de la tarjeta queda 30 px a la izquierda del centro (195): dentro de la columna de 79,7, fuera de la de 44,2.
+    const card = { left: 12, right: 166, top: 300 };
+    expect(tourReserve(PHONE_MAP, card)).toBe(259);
+    expect(tourReserve(PHONE_MAP, card, MAP_CELL.radius)).toBe(259);
+    expect(tourReserve(PHONE_MAP, card, MAP_CELL.radiusPhone)).toBe(0);
   });
 });

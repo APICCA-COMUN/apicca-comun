@@ -102,8 +102,16 @@ describe('CommonActionView', () => {
     );
     await screen.findByRole('heading', { level: 1 });
     const filas = container.querySelectorAll('ul[aria-label="Ápices que une"] a.c-fila');
-    expect(filas[0]!.querySelector('svg.celda-superficie')).not.toBeNull();
+    const disco = filas[0]!.querySelector('svg.celda-superficie');
+    expect(disco).not.toBeNull();
+    // Forma redonda: un disco de 26 px (el alto de la fila), sin polígonos.
+    expect(disco!.getAttribute('width')).toBe('26');
+    expect(disco!.getAttribute('height')).toBe('26');
+    expect(disco!.querySelector('circle.celda__contorno')).not.toBeNull();
+    expect(filas[0]!.querySelector('polygon')).toBeNull();
     expect(filas[1]!.querySelector('svg.celda-superficie')).toBeNull();
+    // Sin datos del Ápice, la fila lleva un círculo hueco.
+    expect(filas[1]!.querySelector('svg.ejes-linea__celda circle.ejes-linea__hueca')).not.toBeNull();
   });
 
   it('«E3 · Celda»: con datos de al menos dos Ápices dibuja el Arco después del título y antes de la descripción; con menos de dos, no', async () => {

@@ -1,11 +1,12 @@
 /* RF-4 (021) · 4.1, 4.3, 4.4, RF-6 (021), RF-7 (021), RF-8 (021) · 8.1, 8.2, RF-9 (021) · 9.1, D-T17 (021): lienzo del mapa
-   propio, con las superficies del sistema «APICCA · Mapa» (docs/sistema-mapa), diseño «E3 · Celda». La trama (`trama`) solo
-   existe bajo las zonas; una zona es siete celdas con un borde de `stroke-zone`; cada Ápice es una celda con su patrón y
-   su contorno de 2 px; el «+N» y los grupos son celdas de tinta; la Acción Común es un Arco: una curva de tinta con un
-   disco en cada Ápice y un rótulo con el glifo de su eje. Lo que el filtro o lo elegido deja fuera se apaga (`data-off`):
-   mismo dibujo, en `trama` y papel. Los rótulos van fuera de las celdas y nunca sobre un patrón, sin borde. Solo colores
-   de tokens (D-T20 (002)); tamaños de texto de la escala (14 px o más) y radios cero. Sin sombras, degradados ni
-   transparencias. */
+   propio, con las superficies del sistema «APICCA · Mapa» (docs/sistema-mapa), diseño «E3 · Celda» en forma redonda (v2,
+   25-11-2026). La trama (`trama`) son puntos, uno por celda vacía de cada zona; una zona es un anillo envolvente de
+   `stroke-ring` en `trama` y la marcada lo lleva en tinta; cada Ápice es un disco con su patrón y su contorno de 2 px; el
+   elegido lleva la marca de `stroke-mark`; el «+N» y los grupos son discos de papel con su número en tinta; la Acción Común
+   es un Arco: una curva de tinta con un disco en cada Ápice y un rótulo con el glifo de su eje. Lo que el filtro o lo
+   elegido deja fuera se apaga (`data-off`): mismo dibujo, en `trama` y papel. Los rótulos van fuera de los discos y nunca
+   sobre un patrón, sin borde. Solo colores de tokens (D-T20 (002)); tamaños de texto de la escala (14 px o más) y radios
+   cero. Sin sombras, degradados ni transparencias. */
 
 .game-map-shell {
   display: grid;
@@ -90,7 +91,7 @@
   max-inline-size: none;
 }
 
-/* El suelo: trama de las zonas, bordes de zona y Arcos. Decorativo y sin puntero. */
+/* El suelo: el campo (trama y anillos), los rótulos de zona y los Arcos. Decorativo y sin puntero. */
 .game-map__ground {
   position: absolute;
   inset-block-start: 0;
@@ -99,13 +100,14 @@
   pointer-events: none;
 }
 
-/* Los bordes de zona van sobre las celdas (z-index 1) y bajo la celda apuntada (z-index 2). Los Arcos vivos, el borrador de
-   «Conectar» incluido, y sus discos van por encima de todas las celdas, también las pulsadas, apuntadas o enfocadas (z-index 3):
-   sus discos de extremo caen dentro de ellas y no deben quedar tapados. La capa no recibe el puntero, así no roba clics; el
-   contorno de foco de una celda lo dibuja la propia celda y el Arco solo cubre su trazo. Los rótulos de Arco (`path-label`,
-   z-index 4) quedan sobre su Arco. Los Arcos apagados (`game-map__arcs--off`) van en otra capa, sin z-index y antes que las
-   celdas en el documento: quedan por debajo de los Ápices y del «+N» (celda.md, «El Arco»). */
-.game-map__outlines {
+/* Las capas (sistema v2): 1, el campo (`game-map__field`), sin z-index y primero en el documento, bajo todo; 2, los Arcos
+   apagados (`game-map__arcs--off`), también sin z-index y antes que las celdas: quedan por debajo de los Ápices y del «+N»
+   (celda.md, «El Arco»); 3, las celdas; 4, los rótulos de zona (z-index 1), sobre las celdas y bajo la celda apuntada,
+   enfocada o elegida (z-index 2); 5, los Arcos vivos, el borrador de «Conectar» incluido, y sus discos, por encima de todas
+   las celdas (z-index 3): sus discos de extremo caen dentro de ellas y no deben quedar tapados. Ninguna capa recibe el
+   puntero, así no roba clics; el anillo de foco lo dibuja la propia celda. Los rótulos de Arco (`path-label`, z-index 4)
+   quedan sobre su Arco. */
+.game-map__zone-labels {
   z-index: 1;
 }
 
@@ -118,23 +120,42 @@
   z-index: auto;
 }
 
-/* Las celdas vacías de las zonas: sin relleno, solo el trazo de 1,5 px en `trama`. */
-.game-map__tessellation {
+/* La trama: un punto de 2,4 px de radio en `trama` por cada celda vacía de una zona. */
+.game-map__dot {
+  fill: var(--trama);
+  stroke: none;
+}
+
+/* El anillo envolvente de una zona (G-3): 1,5 px en `trama`, con cruce libre entre zonas vecinas. La zona marcada (la del
+   Ápice elegido, apuntado o enfocado) lo lleva en tinta, dibujado al final para quedar encima. */
+.game-map__zone-ring {
   fill: none;
   stroke: var(--trama);
-  stroke-width: var(--stroke-divider);
-  stroke-linejoin: miter;
+  stroke-width: var(--stroke-ring);
 }
 
-/* El borde de una zona: siete celdas dentro de un contorno de 4 px en tinta. */
-.game-map__zone-outline {
-  fill: none;
+.game-map__zone-ring[data-marked='true'] {
   stroke: var(--text);
-  stroke-width: var(--stroke-zone);
-  stroke-linejoin: miter;
 }
 
-/* Rótulos (zona, terreno sin ubicación): fuera de las celdas, planos de papel con texto de tinta y sin borde. */
+/* El rótulo de zona (`textoMapa` del sistema): texto de 14 px en `text-muted` a 500, sin caja, con un halo de papel de 5 px
+   que lo despega de lo que cruza. El de la zona marcada va en tinta a 600. */
+.game-map__zone-label {
+  fill: var(--text-muted);
+  font-size: var(--type-meta-size);
+  font-weight: 500;
+  paint-order: stroke;
+  stroke: var(--background);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+
+.game-map__zone-label[data-marked='true'] {
+  fill: var(--text);
+  font-weight: 600;
+}
+
+/* Rótulos HTML (terreno sin ubicación, grupo): fuera de las celdas, planos de papel con texto de tinta y sin borde. */
 .game-map__label {
   position: absolute;
   z-index: 1;
@@ -152,10 +173,6 @@
   pointer-events: none;
 }
 
-.game-map__label--zone {
-  transform: translate(-50%, -100%);
-}
-
 .game-map__label--terrain {
   transform: translate(0, -100%);
 }
@@ -164,8 +181,8 @@
   transform: translate(-50%, 0);
 }
 
-/* Si no caben por encima de lo que nombran (borde del lienzo, leyenda o controles), se voltean al otro lado (GameMap.tsx). */
-.game-map__label--zone[data-side='below'],
+/* Si no caben por debajo de lo que nombran (borde del lienzo, leyenda o controles), se voltean al otro lado (GameMap.tsx).
+   El rótulo de zona ya no es HTML: va en `svg.game-map__zone-labels`. */
 .game-map__label--below[data-side='above'] {
   transform: translate(-50%, var(--label-flip, 0));
 }
@@ -299,7 +316,8 @@ button.block.game-map__path-label::before {
 }
 
 /* Celdas con contenido (RF-4 (021) · 4.4, RF-8 (021) · 8.5): un botón del tamaño de la caja del hexágono, sin borde ni fondo
-   propios; el dibujo es el SVG de dentro y solo él recibe el puntero, para que los bordes de una celda no tapen a su vecina. */
+   propios; el dibujo es el SVG de dentro y solo su hexágono invisible (`game-map__hit`) recibe el puntero: el área de toque
+   es la celda H3 entera y los bordes de una celda no tapan a su vecina. */
 button.block.game-map__cell {
   position: absolute;
   box-sizing: border-box;
@@ -330,33 +348,51 @@ button.block.game-map__cell {
   pointer-events: none;
 }
 
-/* El contorno de 2 px de la superficie; es también la zona que recibe el puntero. */
-.game-map__hex {
+/* El área de toque: el hexágono de la celda H3, sin relleno ni trazo, pero recibe el puntero. */
+.game-map__hit {
   fill: none;
-  stroke: var(--contorno-superficie);
-  stroke-width: var(--stroke-outline);
-  stroke-linejoin: miter;
+  stroke: none;
   pointer-events: visible;
 }
 
-.game-map__hex--ink {
-  fill: var(--text);
-  stroke: var(--text);
+/* El contorno de 2 px del disco de un Ápice (`disco` del sistema). */
+.game-map__disc {
+  fill: none;
+  stroke: var(--contorno-superficie);
+  stroke-width: var(--stroke-outline);
 }
 
-/* El elegido (o el marcado en «Conectar»): sin doble anillo (celda.md, regla 4: la línea de llamada lo sustituye). Lo dice un
-   contorno de tinta de 4 px (`--stroke-zone`) en vez de los 2 px de las demás, además de su nombre a la vista y `aria-pressed`:
-   no depende del color. */
+/* El elegido (o el marcado en «Conectar»): sin doble anillo (celda.md, regla 4: la línea de llamada lo sustituye). Lo dice la
+   marca, un círculo de tinta de 4 px (`--stroke-mark`) sobre el borde del disco, además de su nombre a la vista y
+   `aria-pressed`: no depende del color. El puntero no cambia el contorno (lo dice su nombre). */
+.game-map__mark {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: var(--stroke-mark);
+}
+
+/* El foco del teclado: un anillo de tinta de 3 px a 4,5 px del disco (`anilloFoco` del sistema), solo con `:focus-visible`.
+   Sustituye al contorno de foco de `.block`, que sería la caja del hexágono. */
+.game-map__focus-ring {
+  display: none;
+  fill: none;
+  stroke: var(--text);
+  stroke-width: var(--focus-width);
+}
+
+button.block.game-map__cell:focus-visible {
+  outline: none;
+}
+
+button.block.game-map__cell:focus-visible .game-map__focus-ring {
+  display: inline;
+}
+
 .game-map__ring {
   pointer-events: none;
 }
 
-.game-map__apice[aria-pressed='true'] .game-map__hex {
-  stroke: var(--text);
-  stroke-width: var(--stroke-zone);
-}
-
-/* El boceto del visitante (RF-23 (021) · 23.2, D-T39 (021)): un contorno discontinuo lo distingue por su forma. */
+/* El boceto del visitante (RF-23 (021) · 23.2, D-T39 (021)): un círculo discontinuo por fuera del disco lo distingue por su forma. */
 .game-map__ring--sketch {
   fill: none;
   stroke: var(--text);
@@ -368,26 +404,20 @@ button.block.game-map__cell:is(:hover, :focus-visible, [aria-pressed='true']) {
   z-index: 2;
 }
 
-/* Apagado (`dimmedIds`, o no es de lo elegido): la misma celda, sin su color. El fondo del eje pasa a papel, el glifo y el
-   contorno a `trama`; lo dice también `aria-description`. Sigue siendo un botón. */
-.game-map__apice[data-off='true'] {
-  --axis-agua-fill: var(--background);
-  --axis-alimento-fill: var(--background);
-  --axis-cobijo-fill: var(--background);
-  --axis-energia-fill: var(--background);
-  --axis-comunicacion-fill: var(--background);
-  --glifo-sobre-eje: var(--trama);
-  --contorno-superficie: var(--trama);
+/* Apagado (`dimmedIds`, o no es de lo elegido): el mismo disco, sin su color (`DiscoSuperficie` con `apagado`: papel, glifo
+   y ecos en `trama`) y con el contorno en `trama`; lo dice también `aria-description`. Sigue siendo un botón. */
+.game-map__apice[data-off='true'] .game-map__disc {
+  stroke: var(--trama);
 }
 
 /* El «+N» y el grupo apagados (todos sus Ápices lo están): contorno `trama`, papel por dentro y el número suave. */
-button.block.game-map__cell[data-off='true'] .game-map__hex--ink {
+button.block.game-map__cell[data-off='true'] .celda__mas-disco {
   fill: var(--background);
   stroke: var(--trama);
 }
 
-button.block.game-map__cell[data-off='true'] .game-map__count {
-  color: var(--text-muted);
+button.block.game-map__cell[data-off='true'] .celda__mas-texto {
+  fill: var(--text-muted);
 }
 
 /* El nombre de un Ápice: fuera de su celda, con papel de fondo, al elegirla, apuntarla o enfocarla. Nunca sobre el patrón. */
@@ -427,38 +457,27 @@ button.block.game-map__apice:is(:hover, :focus-visible, [aria-pressed='true']:no
   display: block;
 }
 
-/* Las celdas de tinta: el «+N» de una zona y el grupo de un nivel alejado. El número va en papel sobre la tinta. */
-.game-map__count {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--surface);
-  font-size: var(--type-title-size);
-  font-weight: 800;
-  line-height: 1;
-  pointer-events: none;
-}
-
-button.block.game-map__more .game-map__count {
-  font-size: var(--type-body-size);
-}
-
-/* Sin ubicación: el grupo lleva el contorno discontinuo y su rótulo debajo. */
-button.block.game-map__group--unlocated .game-map__hex--ink {
-  stroke: var(--surface);
+/* Sin ubicación, en los niveles alejados: el disco del grupo lleva el contorno discontinuo y su rótulo debajo. */
+button.block.game-map__group--unlocated .celda__mas-disco {
   stroke-dasharray: 8 6;
-  stroke-width: var(--stroke-outline);
 }
 
-/* Terreno de los Ápices sin ubicación (RF-9 (021) · 9.1): aparte, con contorno discontinuo y su rótulo. El contorno es
-   `outline` para no mover a las celdas, que se miden desde la esquina del terreno. */
+/* Terreno de los Ápices sin ubicación (RF-9 (021) · 9.1): aparte, con su rejilla de discos y su rótulo. Propuesta del asistente
+   (25-11-2026): en vez del rectángulo discontinuo, un filete horizontal discontinuo de 2 px bajo el rótulo, porque el sistema
+   v2 no lleva cajas y lo recto va solo en horizontal (regla 6). El filete es un pseudo-elemento para no mover a las celdas,
+   que se miden desde la esquina del terreno. */
 .game-map__terrain {
   position: absolute;
   box-sizing: border-box;
-  outline: var(--stroke-outline) dashed var(--text);
-  outline-offset: 0;
+}
+
+.game-map__terrain::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  border-block-start: var(--stroke-outline) dashed var(--text);
+  pointer-events: none;
 }
 
 /* Norte y escala (RF-4 (021) · 4.3), fuera de lo que se arrastra. Con papel de fondo para no leerse sobre las celdas. */
@@ -622,15 +641,28 @@ button.block.game-map__entry {
     border-color: CanvasText;
   }
 
-  .game-map__tessellation {
-    fill: Canvas;
+  .game-map__dot {
+    fill: GrayText;
+  }
+
+  .game-map__zone-ring {
     stroke: GrayText;
   }
 
-  .game-map__zone-outline,
-  .game-map__hex,
+  .game-map__zone-ring[data-marked='true'],
+  .game-map__disc,
   .game-map__arc-line {
     stroke: CanvasText;
+  }
+
+  .game-map__zone-label {
+    fill: CanvasText;
+    stroke: Canvas;
+  }
+
+  /* También el de la zona marcada: su regla (tinta a 600) pesa más y, sin esto, dejaría el texto en `text`, no en el sistema. */
+  .game-map__zone-label[data-marked='true'] {
+    fill: CanvasText;
   }
 
   .game-map__arc-halo {
@@ -653,29 +685,26 @@ button.block.game-map__entry {
     fill: GrayText;
   }
 
-  .game-map__apice[data-off='true'] .game-map__hex,
-  button.block.game-map__cell[data-off='true'] .game-map__hex--ink {
+  .game-map__apice[data-off='true'] .game-map__disc,
+  button.block.game-map__cell[data-off='true'] .celda__mas-disco {
     stroke: GrayText;
   }
 
-  button.block.game-map__cell[data-off='true'] .game-map__hex--ink {
+  button.block.game-map__cell[data-off='true'] .celda__mas-disco {
     fill: Canvas;
   }
 
-  button.block.game-map__cell[data-off='true'] .game-map__count {
-    color: GrayText;
+  button.block.game-map__cell[data-off='true'] .celda__mas-texto {
+    fill: GrayText;
   }
 
-  .game-map__hex--ink {
-    fill: CanvasText;
+  /* La marca del elegido y el anillo de foco, en el resaltado del sistema. */
+  .game-map__mark {
+    stroke: Highlight;
   }
 
-  .game-map__apice[aria-pressed='true'] .game-map__hex {
-    stroke: CanvasText;
-  }
-
-  .game-map__count {
-    color: Canvas;
+  .game-map__focus-ring {
+    stroke: Highlight;
   }
 
   button.block.game-map__path-label,
@@ -690,12 +719,7 @@ button.block.game-map__entry {
     border: 1px solid CanvasText;
   }
 
-  .game-map__terrain {
-    outline-color: CanvasText;
-  }
-
-  button.block.game-map__cell[aria-pressed='true'] {
-    outline: 3px solid Highlight;
-    outline-offset: 2px;
+  .game-map__terrain::before {
+    border-block-start-color: CanvasText;
   }
 }

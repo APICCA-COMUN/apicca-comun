@@ -65,11 +65,12 @@ const light = {
   'size-icon-control': '44px',
   'focus-offset': '3px',
   'content-max': '1200px',
-  // Trazos del sistema: borde de controles y fichas, borde de zona, contorno de superficie, divisor y foco.
+  // Trazos del sistema: borde de controles y fichas, marca de elegido (4 px), contorno de superficie, divisor, anillo de zona (1,5 px) y foco.
   'stroke-border': '3px',
-  'stroke-zone': '4px',
+  'stroke-mark': '4px',
   'stroke-outline': '2px',
   'stroke-divider': '1.5px',
+  'stroke-ring': '1.5px',
   'focus-width': '3px',
 } as const;
 
@@ -122,9 +123,10 @@ const dark: Record<TokenName, string> = {
   'focus-offset': '3px',
   'content-max': '1200px',
   'stroke-border': '3px',
-  'stroke-zone': '4px',
+  'stroke-mark': '4px',
   'stroke-outline': '2px',
   'stroke-divider': '1.5px',
+  'stroke-ring': '1.5px',
   'focus-width': '3px',
 };
 
@@ -161,6 +163,14 @@ export const TYPE_SCALE = {
 } as const;
 
 export const TOKEN_NAMES = Object.keys(light) as readonly TokenName[];
+
+/**
+ * Geometría de la celda redonda del mapa, del sistema «APICCA · Mapa» v2 (25-11-2026). No pasa al CSS: la usan el mapa y las piezas SVG.
+ * `radius` (R) es el radio de la celda H3 en px: R = 46 en escritorio lo eligió MangleRojo (25-11-2026); `radiusPhone` es el del teléfono.
+ * `disc` es el radio del disco del Ápice (0,8 R), `dot` el del punto de una celda vacía, `echoAnchor` el ancla del eco en cada franja
+ * y `focusGap` la separación del anillo de foco respecto del disco.
+ */
+export const MAP_CELL = { radius: 46, radiusPhone: 25.5, disc: 0.8, dot: 2.4, echoAnchor: [0.3, 0.3] as const, focusGap: 4.5 } as const;
 
 // Tintado de las teselas del mapa (D-T8 (002)); no es token público de §4.0. Con
 // `forced-colors: active` no se aplica ninguno.

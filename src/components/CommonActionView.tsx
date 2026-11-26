@@ -7,7 +7,8 @@
 // «E3 · Celda» (24-11-2026, Propuesta del asistente): sin caja. Rótulo suave con el estado, nombre, línea de ejes, autoría,
 // descripción, participantes y Ápices como datos y filas (`.c-dato`, `.c-fila`), «Sumarme» como rótulo grande (`.c-barra`) y
 // el resto de acciones como enlaces de texto (`.c-enlace`). Tras el título y la autoría va el Arco (`PiezaArco`, 329 × 120) con las
-// celdas de los Ápices que une, si se conoce la forma de al menos dos. El GamePanel pone la línea de sección con «Cerrar».
+// discos de los Ápices que une, si se conoce la forma de al menos dos. El GamePanel pone la línea de sección con «Cerrar».
+// Forma redonda (25-11-2026, sistema «APICCA · Mapa» v2): la fila de cada Ápice lleva un disco de 26 px (el alto de `.c-fila`), o un círculo hueco.
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
 import { AXES, type Axis, type ApiceStatus } from '../../shared/domain/apice';
 import {
@@ -38,7 +39,7 @@ interface Props {
   client?: OpClient<ApiOps>;
   /** Tras sumarse, retirarse o cambiarla: el mapa vuelve a pedir las Acciones Comunes. */
   onChange?: () => void;
-  /** Los ejes y la etapa de cada Ápice que une, para dibujar su celda; sin ellos, la fila lleva una celda hueca. */
+  /** Los ejes y la etapa de cada Ápice que une, para dibujar su disco; sin ellos, la fila lleva un círculo hueco. */
   apiceInfo?: ReadonlyMap<string, { axes: readonly Axis[]; status: ApiceStatus }>;
 }
 
@@ -81,7 +82,7 @@ export function CommonActionView({ id, source = firestoreCommonActionSource, cli
 
   const viewer: CommonActionViewer | null = session.status === 'person' ? { uid: session.uid, role: session.role, status: 'active' } : null;
   const state = { status: action.status, authorUid: action.authorUid, authorSuspended: false };
-  // El Arco de la Acción Común (E3 · Celda): las celdas de sus Ápices con su arco; solo cuando se sabe la forma de al menos dos.
+  // El Arco de la Acción Común (E3 · Celda): los discos de sus Ápices con su arco; solo cuando se sabe la forma de al menos dos.
   const piezas: ApicePieza[] = action.apices.flatMap((apice) => {
     const info = apiceInfo?.get(apice.id);
     return info === undefined ? [] : [{ id: apice.id, name: apice.name, axes: [...info.axes], status: info.status }];
@@ -145,7 +146,7 @@ export function CommonActionView({ id, source = firestoreCommonActionSource, cli
               return (
                 <li key={apice.id}>
                   <Link href={`/apices/${apice.id}`} className="c-fila c-fila--tocable">
-                    {info === undefined ? <CeldaHueca /> : <CeldaSuperficie axes={info.axes} status={info.status} ancho={28} />}
+                    {info === undefined ? <CeldaHueca /> : <CeldaSuperficie axes={info.axes} status={info.status} ancho={26} grosor={1.5} />}
                     <span className="c-nm">{apice.name}</span>
                     <span className="c-rot c-suave" aria-hidden="true">
                       {apice.status}

@@ -1,31 +1,35 @@
 // Pruebas del dominio del mapa teselado (RF-4 (021) · 4.3, RF-5 (021) · 5.3, RF-6 (021), RF-7 (021), RF-8 (021) · 8.4,
 // RF-9 (021), RNF-5 (021), D-T16 (021), RF-4 (024), D-T5 (024)): celda madre, proyección, zonas de siete celdas, grupos,
-// teselado vacío, encuadre, vecino y escala.
-import { cellToParent } from 'h3-js';
+// encuadre, vecino y escala. Forma redonda (sistema «APICCA · Mapa» v2, 25-11-2026; RF-4 (021) · 4.3, D-T17 (021)): escala
+// local con R = 46 (25,5 en teléfono), discos de 0,8 R, anillos de zona, puntos de la trama y zona marcada.
+import { cellToLatLng, cellToParent, latLngToCell } from 'h3-js';
 import { describe, expect, it } from 'vitest';
 import { CELL_RESOLUTION, LEVEL_RESOLUTION, isCellOf } from './h3cells';
 import {
-  CELL_WIDTH,
-  drawCell,
-  LEVEL_SCALE,
   UNLOCATED_KEY,
   blockBounds,
+  drawCell,
   frameAtLevel,
   frameFit,
   frameMap,
   frameOn,
   layoutMap,
   mapNeighbor,
+  markedZone,
   parentCell,
   projectKm,
   scaleBar,
-  tessellationPath,
-  zonesTessellationPath,
   unprojectKm,
+  zoneDots,
   type MapApice,
+  type MapBlock,
   type MapBounds,
+  type MapCell,
+  type MapLayout,
   type MapVertex,
 } from './hexmap';
+import { MAP_CELL } from './identity/tokens';
+import { ringRadius } from './mapShape';
 
 // Celdas reales de resolución 7 con su centro, calculadas con h3-js 4.5.0: así las publica el servidor (D-T13 (021)).
 const CENTRO = { cell: '8766e092affffff', lat: 4.597156, lng: -74.08474 };
@@ -34,6 +38,15 @@ const VECINA = { cell: '8766e0905ffffff', lat: 4.61069, lng: -74.103401 };
 const CHAPINERO = { cell: '8766e42d2ffffff', lat: 4.649886, lng: -74.060244 };
 const SUBA = { cell: '8766e4281ffffff', lat: 4.74316, lng: -74.091715 };
 const MEDELLIN = { cell: '876619d92ffffff', lat: 6.243305, lng: -75.585547 };
+/** Una zona de un sitio dado, con el centro que publica el servidor (D-T13 (021)): donde las celdas H3 miden distinto. */
+const zoneAt = (lat: number, lng: number): typeof CENTRO => {
+  const cell = latLngToCell(lat, lng, 7);
+  const [clat, clng] = cellToLatLng(cell);
+  return { cell, lat: clat, lng: clng };
+};
+/** En Buenos Aires las celdas de resolución 8 miden 0,84 del promedio; en Lima, 1,09. */
+const BUENOS_AIRES = zoneAt(-34.6037, -58.3816);
+const LIMA = zoneAt(-12.0464, -77.0428);
 
 type Zone = typeof CENTRO;
 
@@ -48,6 +61,16 @@ const crowd = (count: number, zone: Zone, prefix = 'apice'): MapApice[] => Array
 const BOGOTA = [at('a', CENTRO), at('b', CHAPINERO), at('c', SUBA)];
 const WIDE = { width: 1280, height: 720 };
 const NARROW = { width: 360, height: 600 };
+const R: number = MAP_CELL.radius;
+const R_PHONE: number = MAP_CELL.radiusPhone;
+/** Ancho de una celda del nivel cercano con R = 46: √3 R. */
+const CELL_PX = Math.sqrt(3) * R;
+/** La escala local de un nivel (`layoutMap` sin escala). */
+const scaleOf = (apices: readonly MapApice[], level: 0 | 1 | 2, radius: number = R): number => layoutMap(apices, level, undefined, radius).scale;
+/** La caja del anillo de una zona. */
+const ringBox = (block: MapBlock): MapBounds => ({ minX: block.x - block.ring, maxX: block.x + block.ring, minY: block.y - block.ring, maxY: block.y + block.ring });
+/** Todas las celdas dibujadas de una zona: las de los Ápices, la del «+N» y las vacías. */
+const cellsOf = (block: MapBlock): MapCell[] => [...block.spots, ...(block.moreCell === null ? [] : [block.moreCell]), ...block.empty];
 
 const widthOf = (points: readonly MapVertex[]): number => Math.max(...points.map((p) => p[0])) - Math.min(...points.map((p) => p[0]));
 const boxOf = (points: readonly MapVertex[]): MapBounds => ({
@@ -122,14 +145,12 @@ describe('hexmap · zonas de siete celdas', () => {
     }
   });
 
-  it('RF-6 (021) · 6.1: las celdas tienen el mismo tamaño en pantalla en cada nivel y el borde de la zona las contiene', () => {
-    const layout = layoutMap([at('a', CENTRO)], 0);
+  it('RF-6 (021) · 6.1: las celdas miden √3 R de ancho en pantalla y el anillo de la zona las contiene', () => {
+    const layout = layoutMap(crowd(7, CENTRO), 0);
     const [block] = layout.blocks;
     const widths = block!.spots.map((spot) => widthOf(spot.points));
-    for (const width of widths) expect(Math.abs(width - CELL_WIDTH)).toBeLessThan(CELL_WIDTH * 0.15);
-    const outline = boxOf(block!.outline);
-    expect(block!.outline).toHaveLength(18);
-    for (const spot of block!.spots) expect(within(boxOf(spot.points), outline)).toBe(true);
+    for (const width of widths) expect(Math.abs(width - CELL_PX)).toBeLessThan(CELL_PX * 0.15);
+    for (const spot of block!.spots) expect(within({ minX: spot.x, maxX: spot.x, minY: spot.y, maxY: spot.y }, ringBox(block!))).toBe(true);
   });
 
   it('RF-6 (021) · 6.2: hasta siete Ápices caben, uno por celda, y no hay «+N»', () => {
@@ -166,7 +187,7 @@ describe('hexmap · zonas de siete celdas', () => {
     const vecina = layout.blocks.find((block) => block.key === VECINA.cell)!;
     expect(vecina.x).toBeLessThan(centro.x);
     expect(vecina.y).toBeLessThan(centro.y);
-    expect(Math.hypot(vecina.x - centro.x, vecina.y - centro.y) / LEVEL_SCALE[0]).toBeCloseTo(2.56, 1);
+    expect(Math.hypot(vecina.x - centro.x, vecina.y - centro.y) / layout.scale).toBeCloseTo(2.56, 1);
   });
 
   it('RF-5 (021) · 5.3: un Ápice que aún no tiene zona se dibuja en la zona que contiene su punto', () => {
@@ -181,19 +202,160 @@ describe('hexmap · zonas de siete celdas', () => {
     expect(layoutMap([broken], 0).blocks[0]!.key).toBe(CENTRO.cell);
   });
 
-  it('lo que ocupa el mapa incluye el rótulo de cada zona', () => {
+  it('lo que ocupa el mapa incluye el anillo de cada zona y, por fuera, el lugar de su rótulo', () => {
     const layout = layoutMap([at('a', CENTRO)], 0);
     const block = layout.blocks[0]!;
-    expect(layout.bounds!.minY).toBeLessThan(boxOf(block.outline).minY);
+    expect(layout.bounds!.minY).toBeLessThan(block.y - block.ring - 18);
+    expect(layout.bounds!.maxY).toBeGreaterThan(block.y + block.ring + 18);
+    expect(within(ringBox(block), blockBounds(block))).toBe(true);
     expect(within(blockBounds(block), layout.bounds!)).toBe(true);
-    expect(layout.radius).toBeCloseTo(53, -1);
+  });
+});
+
+describe('hexmap · forma redonda: escala local, discos y anillos', () => {
+  it('RF-4 (021) · 4.3: en Bogotá la celda del centro del conjunto mide R = 46 px, y 25,5 en teléfono', () => {
+    const apices = crowd(3, CENTRO);
+    const desk = layoutMap(apices, 0);
+    expect(desk.radius).toBeCloseTo(R, 6);
+    const phone = layoutMap(apices, 0, undefined, R_PHONE);
+    expect(phone.radius).toBeCloseTo(R_PHONE, 6);
+    expect(phone.scale / desk.scale).toBeCloseTo(R_PHONE / R, 6);
+    // Los discos miden 0,8 del radio real de su celda: cerca de 36,8 (y de 20,4 en teléfono).
+    for (const spot of desk.blocks[0]!.spots) expect(Math.abs(spot.disc - 0.8 * R)).toBeLessThan(1.5);
+    for (const spot of phone.blocks[0]!.spots) expect(Math.abs(spot.disc - 0.8 * R_PHONE)).toBeLessThan(1);
+  });
+
+  it('RF-4 (021) · 4.3: la escala es local: donde las celdas miden menos (Buenos Aires) hay más píxeles por km, y R sigue en 46', () => {
+    const bogota = layoutMap([at('a', CENTRO)], 0);
+    const buenosAires = layoutMap([at('a', BUENOS_AIRES)], 0);
+    const lima = layoutMap([at('a', LIMA)], 0);
+    expect(buenosAires.radius).toBeCloseTo(R, 6);
+    expect(lima.radius).toBeCloseTo(R, 6);
+    expect(buenosAires.scale).toBeGreaterThan(bogota.scale);
+    expect(lima.scale).toBeLessThan(buenosAires.scale);
+  });
+
+  it('RF-7 (021) · 7.1: cada nivel alejado divide la escala entre siete, y su celda mide en pantalla casi lo mismo', () => {
+    const near = scaleOf(BOGOTA, 0);
+    expect(near / scaleOf(BOGOTA, 1)).toBeCloseTo(7, 6);
+    expect(scaleOf(BOGOTA, 1) / scaleOf(BOGOTA, 2)).toBeCloseTo(7, 6);
+    for (const level of [1, 2] as const) expect(Math.abs(layoutMap(BOGOTA, level).radius - R)).toBeLessThan(R * 0.15);
+  });
+
+  it('RF-4 (021) · 4.3: en Buenos Aires, en escritorio y en teléfono, ningún par de discos vecinos se toca (2 px o más de aire)', () => {
+    for (const radius of [R, R_PHONE]) {
+      for (const apices of [crowd(7, BUENOS_AIRES), crowd(9, BUENOS_AIRES), crowd(7, CENTRO)]) {
+        const [block] = layoutMap(apices, 0, undefined, radius).blocks;
+        const all = cellsOf(block!);
+        expect(all).toHaveLength(7);
+        all.forEach((cell, index) => {
+          for (const other of all.slice(index + 1)) {
+            const gap = Math.hypot(cell.x - other.x, cell.y - other.y) - cell.disc - other.disc;
+            expect(gap, `R = ${radius}`).toBeGreaterThanOrEqual(2);
+          }
+        });
+      }
+    }
+  });
+
+  it('RF-4 (021) · 4.3: cada disco cae dentro del anillo de su zona con 3 px de margen o más, y el anillo mide como el del sistema', () => {
+    for (const radius of [R, R_PHONE]) {
+      for (const zone of [CENTRO, BUENOS_AIRES, LIMA]) {
+        const layout = layoutMap([...crowd(9, zone), at('v', VECINA)], 0, undefined, radius);
+        for (const block of layout.blocks) {
+          for (const cell of cellsOf(block)) {
+            expect(block.ring - (Math.hypot(cell.x - block.x, cell.y - block.y) + cell.disc)).toBeGreaterThanOrEqual(3 - 1e-9);
+          }
+        }
+        const home = layout.blocks.find((block) => block.ids.includes('apice-0'))!;
+        // Las celdas H3 no son regulares: el anillo real se aparta del ideal (`radioAnillo`) hasta un 6 % de su radio.
+        expect(Math.abs(home.ring - ringRadius(radius))).toBeLessThan(home.ring * 0.08);
+      }
+    }
+  });
+
+  it('las celdas sin Ápice ni «+N» son las vacías de la zona; con siete o más no queda ninguna', () => {
+    const three = layoutMap(crowd(3, CENTRO), 0).blocks[0]!;
+    expect(three.empty).toHaveLength(4);
+    expect(new Set([...three.spots, ...three.empty].map((cell) => cell.cell))).toEqual(new Set(three.cells));
+    expect(layoutMap(crowd(7, CENTRO), 0).blocks[0]!.empty).toEqual([]);
+    expect(layoutMap(crowd(9, CENTRO), 0).blocks[0]!.empty).toEqual([]);
+  });
+
+  it('`drawCell` lleva el disco de 0,8 del radio real de la celda proyectada en Bogotá', () => {
+    const layout = layoutMap([at('a', CENTRO)], 0);
+    const cell = drawCell(layout.blocks[0]!.cells[0]!, layout.origin, layout.scale);
+    const mean = cell.points.reduce((sum, [x, y]) => sum + Math.hypot(x - cell.x, y - cell.y), 0) / cell.points.length;
+    expect(cell.disc).toBeCloseTo(MAP_CELL.disc * mean, 9);
+  });
+
+  it('Propuesta del asistente: donde la celda H3 se aplasta (Buenos Aires), el disco se achica para quedar a 1 px de su borde', () => {
+    const layout = layoutMap(crowd(7, BUENOS_AIRES), 0);
+    const discs = layout.blocks[0]!.spots.map((spot) => spot.disc);
+    expect(Math.min(...discs)).toBeLessThan(0.8 * R);
+    expect(Math.min(...discs)).toBeGreaterThan(0.7 * R);
+  });
+});
+
+describe('hexmap · zoneDots (la trama)', () => {
+  it('un punto de r 2,4 por cada celda vacía de las zonas, en su centro', () => {
+    const layout = layoutMap([...crowd(3, CENTRO), at('v', VECINA), nowhere('x')], 0);
+    const dots = zoneDots(layout);
+    expect(dots).toHaveLength(4 + 6);
+    for (const dot of dots) expect(dot.r).toBe(MAP_CELL.dot);
+    const empty = layout.blocks.flatMap((block) => block.empty);
+    expect(dots.map(({ x, y }) => [x, y])).toEqual(empty.map((cell) => [cell.x, cell.y]));
+  });
+
+  it('una zona llena (o con «+N») no lleva puntos, y sin zonas no hay trama', () => {
+    expect(zoneDots(layoutMap(crowd(9, CENTRO), 0))).toEqual([]);
+    expect(zoneDots(layoutMap([nowhere('x')], 0))).toEqual([]);
+    expect(zoneDots(layoutMap([], 0))).toEqual([]);
+  });
+
+  it('en los niveles alejados no hay trama: cada grupo ya es una celda', () => {
+    expect(zoneDots(layoutMap(BOGOTA, 1))).toEqual([]);
+    expect(zoneDots(layoutMap(BOGOTA, 2))).toEqual([]);
+  });
+});
+
+describe('hexmap · markedZone (la zona en tinta)', () => {
+  const layout: MapLayout = layoutMap([...crowd(9, CENTRO), at('v', VECINA), nowhere('x')], 0);
+  const centro = layout.blocks.find((block) => block.key === CENTRO.cell)!;
+  const vecina = layout.blocks.find((block) => block.key === VECINA.cell)!;
+  const none = { selected: null, pointer: null, keyboard: null, suppressed: false };
+
+  it('la del Ápice elegido, también si va dentro del «+N»', () => {
+    expect(markedZone(layout, { ...none, selected: 'v' })).toBe(vecina.key);
+    expect(centro.spots.map((spot) => spot.id)).not.toContain('apice-8');
+    expect(markedZone(layout, { ...none, selected: 'apice-8' })).toBe(centro.key);
+  });
+
+  it('el elegido manda sobre el puntero, y el puntero sobre el foco del teclado', () => {
+    expect(markedZone(layout, { ...none, selected: 'v', pointer: 'apice-0', keyboard: 'apice-1' })).toBe(vecina.key);
+    expect(markedZone(layout, { ...none, pointer: 'apice-0', keyboard: 'v' })).toBe(centro.key);
+    expect(markedZone(layout, { ...none, keyboard: 'v' })).toBe(vecina.key);
+    // El «+N» se nombra con la clave de su zona.
+    expect(markedZone(layout, { ...none, pointer: centro.key })).toBe(centro.key);
+  });
+
+  it('un id que no está en el mapa no cuenta; uno de «Sin ubicación» no marca ninguna zona', () => {
+    expect(markedZone(layout, { ...none, selected: 'no-existe', pointer: 'v' })).toBe(vecina.key);
+    expect(markedZone(layout, { ...none, selected: 'x', pointer: 'v' })).toBeNull();
+    expect(markedZone(layout, none)).toBeNull();
+  });
+
+  it('ninguna con una Acción Común elegida o en «Conectar» (`suppressed`), ni en los niveles alejados', () => {
+    expect(markedZone(layout, { ...none, selected: 'v', suppressed: true })).toBeNull();
+    const far = layoutMap([...crowd(9, CENTRO), at('v', VECINA)], 1);
+    expect(markedZone(far, { ...none, selected: 'v' })).toBeNull();
   });
 });
 
 describe('hexmap · niveles', () => {
   it('RF-7 (021) · 7.1: hay tres niveles, cada uno siete veces más lejos que el anterior', () => {
-    expect(LEVEL_SCALE[0] / LEVEL_SCALE[1]).toBeCloseTo(7);
-    expect(LEVEL_SCALE[1] / LEVEL_SCALE[2]).toBeCloseTo(7);
+    expect(scaleOf(BOGOTA, 0) / scaleOf(BOGOTA, 1)).toBeCloseTo(7);
+    expect(scaleOf(BOGOTA, 1) / scaleOf(BOGOTA, 2)).toBeCloseTo(7);
     expect(layoutMap(BOGOTA, 0).level).toBe(0);
     expect(layoutMap(BOGOTA, 1).level).toBe(1);
     expect(layoutMap(BOGOTA, 2).level).toBe(2);
@@ -248,7 +410,7 @@ describe('hexmap · niveles', () => {
     expect(frameMap(BOGOTA, WIDE).level).toBe(1);
     expect(frameMap([...BOGOTA, at('e', MEDELLIN)], WIDE).level).toBe(2);
     const frame = frameMap(BOGOTA, WIDE);
-    expect(frame.scale).toBe(LEVEL_SCALE[1]);
+    expect(frame.scale).toBe(scaleOf(BOGOTA, 1));
     const bounds = layoutMap(BOGOTA, 1).bounds!;
     expect(frame.x).toBeCloseTo((bounds.minX + bounds.maxX) / 2);
     expect(frame.y).toBeCloseTo((bounds.minY + bounds.maxY) / 2);
@@ -257,7 +419,7 @@ describe('hexmap · niveles', () => {
   it('RF-7 (021) · 7.4: si no caben ni en el nivel más lejano, ese nivel se aleja hasta que quepan', () => {
     const frame = frameMap([...BOGOTA, at('e', MEDELLIN)], NARROW);
     expect(frame.level).toBe(2);
-    expect(frame.scale).toBeLessThan(LEVEL_SCALE[2]);
+    expect(frame.scale).toBeLessThan(scaleOf([...BOGOTA, at('e', MEDELLIN)], 2));
     const bounds = layoutMap([...BOGOTA, at('e', MEDELLIN)], 2, frame.scale).bounds!;
     expect(bounds.maxX - bounds.minX).toBeLessThanOrEqual(NARROW.width);
     expect(bounds.maxY - bounds.minY).toBeLessThanOrEqual(NARROW.height);
@@ -267,7 +429,7 @@ describe('hexmap · niveles', () => {
     const apices = [at('a', CENTRO), at('d', VECINA), at('c', SUBA)];
     const frame = frameOn(apices, ['a', 'd'], WIDE);
     expect(frame.level).toBe(0);
-    expect(frame.scale).toBe(LEVEL_SCALE[0]);
+    expect(frame.scale).toBe(scaleOf(apices, 0));
     const blocks = layoutMap(apices, 0).blocks.filter((block) => block.key !== SUBA.cell);
     const minX = Math.min(...blocks.map((block) => blockBounds(block).minX));
     const maxX = Math.max(...blocks.map((block) => blockBounds(block).maxX));
@@ -290,106 +452,17 @@ describe('hexmap · niveles', () => {
   });
 
   it('RF-7 (021) · 7.4: sin Ápices el encuadre es el nivel cercano, en el centro', () => {
-    expect(frameMap([], WIDE)).toEqual({ level: 0, scale: LEVEL_SCALE[0], x: 0, y: 0 });
+    expect(frameMap([], WIDE)).toEqual({ level: 0, scale: scaleOf([], 0), x: 0, y: 0 });
     expect(layoutMap([], 0).bounds).toBeNull();
   });
-});
 
-describe('hexmap · teselado vacío', () => {
-  const layout = layoutMap([at('a', CENTRO)], 0);
-
-  it('«el teselado siempre se ve»: dibuja las celdas H3 que tocan el área, una por trazo cerrado', () => {
-    const d = tessellationPath(layout, { x: 0, y: 0, width: 800, height: 500 });
-    const cells = d.split('M').length - 1;
-    expect(cells).toBeGreaterThan(30);
-    expect(cells).toBeLessThan(200);
-    expect(d.split('Z').length - 1).toBe(cells);
-  });
-
-  it('un área más grande trae más celdas y la misma área, las mismas', () => {
-    const small = tessellationPath(layout, { x: 0, y: 0, width: 400, height: 300 });
-    const big = tessellationPath(layout, { x: 0, y: 0, width: 1200, height: 800 });
-    expect(big.length).toBeGreaterThan(small.length);
-    expect(tessellationPath(layout, { x: 0, y: 0, width: 400, height: 300 })).toBe(small);
-  });
-
-  it('sigue a la zona: al moverse el área, cambian las celdas', () => {
-    expect(tessellationPath(layout, { x: 600, y: 0, width: 400, height: 300 })).not.toBe(tessellationPath(layout, { x: 0, y: 0, width: 400, height: 300 }));
-  });
-
-  it('con celdas demasiado pequeñas o sin área no dibuja nada, y en los niveles alejados también hay teselado', () => {
-    expect(tessellationPath({ ...layout, radius: 2 }, { x: 0, y: 0, width: 800, height: 500 })).toBe('');
-    expect(tessellationPath(layout, { x: 0, y: 0, width: 0, height: 500 })).toBe('');
-    const far = layoutMap(BOGOTA, 2);
-    expect(tessellationPath(far, { x: 0, y: 0, width: 800, height: 500 }).length).toBeGreaterThan(0);
-  });
-
-  it('con un área enorme el trazo se acota', () => {
-    const d = tessellationPath(layout, { x: 0, y: 0, width: 50000, height: 40000 });
-    expect(d.split('M').length - 1).toBeLessThan(7000);
-  });
-});
-
-describe('hexmap · zonesTessellationPath (el mapa flota)', () => {
-  const AREA = { x: 0, y: 0, width: 40000, height: 40000 };
-  const hexagons = (d: string): string[] => d.split('M').slice(1);
-  const expectedFor = (layout: ReturnType<typeof layoutMap>): Set<string> =>
-    new Set(
-      layout.blocks.flatMap((block) =>
-        block.cells.map((cell) => {
-          const drawn = drawCell(cell, layout.origin, layout.scale);
-          return `M${drawn.points.map(([x, y]) => `${Math.round(x * 10) / 10} ${Math.round(y * 10) / 10}`).join('L')}Z`;
-        }),
-      ),
-    );
-
-  it('contiene exactamente 7 hexágonos por zona y nada fuera de ellas', () => {
-    for (const apices of [[at('a', CENTRO)], [at('a', CENTRO), at('b', CHAPINERO)], BOGOTA]) {
-      const layout = layoutMap(apices, 0);
-      const d = zonesTessellationPath(layout, AREA);
-      const cells = hexagons(d);
-      expect(cells).toHaveLength(7 * layout.blocks.length);
-      expect(d.split('Z').length - 1).toBe(cells.length);
-      expect(new Set(cells.map((cell) => `M${cell}`))).toEqual(expectedFor(layout));
+  it('RF-4 (021) · 4.3: en teléfono (R = 25,5) el mismo conjunto cabe en un nivel igual o más cercano', () => {
+    for (const apices of [[at('a', CENTRO), at('b', VECINA)], BOGOTA, [...BOGOTA, at('e', MEDELLIN)]]) {
+      const desk = frameMap(apices, NARROW);
+      const phone = frameMap(apices, NARROW, undefined, R_PHONE);
+      expect(phone.level).toBeLessThanOrEqual(desk.level);
+      if (phone.level === 0) expect(phone.scale).toBeCloseTo(scaleOf(apices, 0, R_PHONE), 9);
     }
-  });
-
-  it('una zona con varios Ápices sigue siendo de 7 celdas, y el terreno sin ubicar no suma celdas', () => {
-    const layout = layoutMap([...crowd(9, CENTRO), nowhere('x')], 0);
-    expect(hexagons(zonesTessellationPath(layout, AREA))).toHaveLength(7);
-  });
-
-  it('usa el mismo redondeo que tessellationPath: cada celda sale igual en los dos trazados', () => {
-    const layout = layoutMap([at('a', CENTRO)], 0);
-    const full = new Set(hexagons(tessellationPath(layout, { x: 0, y: 0, width: 800, height: 500 })).map((cell) => `M${cell}`));
-    const floating = [...expectedFor(layout)];
-    expect(floating.filter((cell) => full.has(cell))).toHaveLength(7);
-  });
-
-  it('sin zonas, sin Ápices ubicados, o con celdas diminutas o sin área, no dibuja nada', () => {
-    expect(zonesTessellationPath(layoutMap([], 0), AREA)).toBe('');
-    expect(zonesTessellationPath(layoutMap([nowhere('x')], 0), AREA)).toBe('');
-    const layout = layoutMap([at('a', CENTRO)], 0);
-    expect(zonesTessellationPath({ ...layout, radius: 2 }, AREA)).toBe('');
-    expect(zonesTessellationPath(layout, { ...AREA, width: 0 })).toBe('');
-  });
-
-  it('recorta como tessellationPath: las celdas cuyo centro queda lejos de la ventana no entran', () => {
-    const layout = layoutMap([at('a', CENTRO), at('b', MEDELLIN)], 0);
-    const near = zonesTessellationPath(layout, { x: 0, y: 0, width: 800, height: 500 });
-    expect(near).toBe('');
-    const block = layout.blocks[0]!;
-    const here = zonesTessellationPath(layout, { x: block.x, y: block.y, width: 400, height: 300 });
-    expect(hexagons(here)).toHaveLength(7);
-    // Una ventana que solo roza la zona deja entrar las celdas cuyo centro está a menos de dos radios del borde.
-    const edge = zonesTessellationPath(layout, { x: block.x + 200 + 3 * layout.radius, y: block.y, width: 400, height: 300 });
-    expect(hexagons(edge).length).toBeGreaterThan(0);
-    expect(hexagons(edge).length).toBeLessThan(7);
-  });
-
-  it('en los niveles alejados no dibuja trama: cada grupo ya es una celda', () => {
-    expect(zonesTessellationPath(layoutMap(BOGOTA, 1), AREA)).toBe('');
-    expect(zonesTessellationPath(layoutMap(BOGOTA, 2), AREA)).toBe('');
   });
 });
 
@@ -400,10 +473,10 @@ describe('hexmap · frameFit', () => {
     for (const viewport of [WIDE, NARROW]) {
       const frame = frameFit(ALL, ['a', 'd'], viewport);
       expect(frame.level).toBe(0);
-      expect(frame.scale).toBe(LEVEL_SCALE[0]);
+      expect(frame.scale).toBe(scaleOf(ALL, 0));
       const block = layoutMap(ALL, 0).blocks.find((candidate) => candidate.key === CENTRO.cell)!;
-      expect(Math.abs(frame.x - block.x)).toBeLessThan(CELL_WIDTH * 1.5);
-      expect(Math.abs(frame.y - block.y)).toBeLessThan(CELL_WIDTH * 1.5);
+      expect(Math.abs(frame.x - block.x)).toBeLessThan(CELL_PX * 1.5);
+      expect(Math.abs(frame.y - block.y)).toBeLessThan(CELL_PX * 1.5);
     }
   });
 
@@ -419,7 +492,7 @@ describe('hexmap · frameFit', () => {
   it('RF-4 (024) · 4.1: dos Ápices en zonas lejanas van al nivel más cercano en que caben', () => {
     const city = frameFit(ALL, ['a', 'c'], WIDE);
     expect(city.level).toBe(1);
-    expect(city.scale).toBe(LEVEL_SCALE[1]);
+    expect(city.scale).toBe(scaleOf(ALL, 1));
     const region = frameFit(ALL, ['a', 'e'], WIDE);
     expect(region.level).toBe(2);
   });
@@ -427,7 +500,7 @@ describe('hexmap · frameFit', () => {
   it('RF-4 (024) · 4.1: si no caben ni en el nivel más lejano, ese nivel se aleja hasta que quepan', () => {
     const frame = frameFit(ALL, ['a', 'e'], NARROW);
     expect(frame.level).toBe(2);
-    expect(frame.scale).toBeLessThan(LEVEL_SCALE[2]);
+    expect(frame.scale).toBeLessThan(scaleOf(ALL, 2));
   });
 
   it('RF-4 (024) · 4.1: sin Ápices a la vista devuelve el encuadre inicial (RF-7 (021) · 7.4)', () => {
@@ -448,16 +521,21 @@ describe('hexmap · frameFit', () => {
     expect(frame.y).toBeCloseTo(spot.y);
   });
 
-  it('RF-4 (024) · 4.1: un Ápice que va en el «+N» se encuadra con toda su zona', () => {
+  it('RF-4 (024) · 4.1: un Ápice que va en el «+N» se encuadra con toda su zona, hasta su anillo', () => {
     const many = [...crowd(9, CENTRO), at('z', CHAPINERO)];
     const layout = layoutMap(many, 0);
     const block = layout.blocks.find((candidate) => candidate.key === CENTRO.cell)!;
     expect(block.spots.map((spot) => spot.id)).not.toContain('apice-8');
     const frame = frameFit(many, ['apice-8'], WIDE);
-    const outline = boxOf(block.outline);
     expect(frame.level).toBe(0);
-    expect(frame.x).toBeCloseTo((outline.minX + outline.maxX) / 2);
-    expect(frame.y).toBeCloseTo((outline.minY + outline.maxY) / 2);
+    expect(frame.x).toBeCloseTo(block.x);
+    expect(frame.y).toBeCloseTo(block.y);
+  });
+
+  it('RF-4 (021) · 4.3: con `radius` usa la escala de teléfono', () => {
+    const frame = frameFit(ALL, ['a', 'd'], NARROW, undefined, undefined, 0, R_PHONE);
+    expect(frame.level).toBe(0);
+    expect(frame.scale).toBeCloseTo(scaleOf(ALL, 0, R_PHONE), 9);
   });
 
   it('RF-4 (024) · 4.1: con `drawn` prefiere el primer nivel, entre los que caben, en que la Acción Común se dibuja', () => {
@@ -475,7 +553,7 @@ describe('hexmap · frameFit', () => {
     const only0 = (layout: { level: number }) => layout.level === 0;
     const frame = frameFit(ALL, ['a', 'c'], WIDE, undefined, only0);
     expect(frame.level).toBe(0);
-    expect(frame.scale).toBe(LEVEL_SCALE[0]);
+    expect(frame.scale).toBe(scaleOf(ALL, 0));
     const spots = layoutMap(ALL, 0).blocks.flatMap((block) => block.spots);
     expect(spots.some((spot) => (spot.id === 'a' || spot.id === 'c') && spot.x === frame.x && spot.y === frame.y)).toBe(true);
   });
@@ -525,7 +603,7 @@ describe('hexmap · sin ubicación', () => {
     const layout = layoutMap([at('a', CENTRO), nowhere('x'), nowhere('y'), at('b', SUBA), nowhere('w')], 0);
     const terrain = layout.terrain!;
     expect(terrain.spots.map((spot) => spot.id)).toEqual(['w', 'x', 'y']);
-    for (const block of layout.blocks) expect(terrain.y).toBeGreaterThan(boxOf(block.outline).maxY);
+    for (const block of layout.blocks) expect(terrain.y).toBeGreaterThan(block.y + block.ring);
     for (const spot of terrain.spots) {
       expect(spot.points).toHaveLength(6);
       const box = boxOf(spot.points);
@@ -533,7 +611,9 @@ describe('hexmap · sin ubicación', () => {
       expect(box.maxX).toBeLessThanOrEqual(terrain.x + terrain.width);
       expect(box.minY).toBeGreaterThanOrEqual(terrain.y);
       expect(box.maxY).toBeLessThanOrEqual(terrain.y + terrain.height);
-      expect(Math.abs(widthOf(spot.points) - CELL_WIDTH)).toBeLessThan(CELL_WIDTH * 0.15);
+      expect(Math.abs(widthOf(spot.points) - CELL_PX)).toBeLessThan(CELL_PX * 0.15);
+      // Cada uno es un disco de 0,8 R en su celda sintética.
+      expect(spot.disc).toBeCloseTo(0.8 * layout.radius, 9);
     }
     expect(layout.bounds!.maxY).toBeGreaterThanOrEqual(terrain.y + terrain.height);
   });
@@ -543,7 +623,10 @@ describe('hexmap · sin ubicación', () => {
     const spots = terrain!.spots;
     expect(new Set(spots.map((spot) => spot.cell)).size).toBe(14);
     spots.forEach((spot, index) => {
-      for (const other of spots.slice(index + 1)) expect(Math.hypot(spot.x - other.x, spot.y - other.y)).toBeGreaterThan(CELL_WIDTH * 0.95);
+      for (const other of spots.slice(index + 1)) {
+        expect(Math.hypot(spot.x - other.x, spot.y - other.y)).toBeGreaterThan(CELL_PX * 0.95);
+        expect(Math.hypot(spot.x - other.x, spot.y - other.y) - spot.disc - other.disc).toBeGreaterThanOrEqual(2);
+      }
     });
   });
 
@@ -612,10 +695,12 @@ describe('hexmap · vecino y escala', () => {
   });
 
   it('RF-4 (021) · 4.3: la escala es una distancia redonda que cabe en su barra', () => {
-    expect(scaleBar(LEVEL_SCALE[0])).toEqual({ meters: 1000, px: 100, label: '1 km' });
-    expect(scaleBar(LEVEL_SCALE[1]).label).toBe('5 km');
-    expect(scaleBar(LEVEL_SCALE[2]).label).toBe('50 km');
-    for (const scale of [LEVEL_SCALE[0], LEVEL_SCALE[1], LEVEL_SCALE[2], 0.3]) {
+    expect(scaleBar(100)).toEqual({ meters: 1000, px: 100, label: '1 km' });
+    const scales = [scaleOf(BOGOTA, 0), scaleOf(BOGOTA, 1), scaleOf(BOGOTA, 2)] as const;
+    expect(scaleBar(scales[0]).label).toBe('1 km');
+    expect(scaleBar(scales[1]).label).toBe('5 km');
+    expect(scaleBar(scales[2]).label).toBe('50 km');
+    for (const scale of [...scales, 0.3]) {
       const bar = scaleBar(scale);
       expect(bar.px).toBeLessThanOrEqual(120);
       expect(bar.px).toBeGreaterThan(40);
@@ -627,6 +712,7 @@ describe('hexmap · vecino y escala', () => {
 describe('hexmap · frameAtLevel', () => {
   const APICES = [at('a', CENTRO), at('b', VECINA), at('c', SUBA), at('e', MEDELLIN)];
   const HOME = frameMap(APICES, WIDE);
+  const SCALES = [scaleOf(APICES, 0), scaleOf(APICES, 1), scaleOf(APICES, 2)] as const;
 
   it('sin cambio de nivel devuelve el mismo encuadre', () => {
     expect(frameAtLevel(APICES, HOME, HOME.level, WIDE)).toBe(HOME);
@@ -638,12 +724,11 @@ describe('hexmap · frameAtLevel', () => {
       for (const to of levels) {
         if (to === from) continue;
         // Un centro lejos de todo: sobre el océano, a 40 000 unidades de las celdas.
-        const lost: typeof HOME = { level: from, scale: LEVEL_SCALE[from], x: 40000, y: -40000 };
+        const lost: typeof HOME = { level: from, scale: SCALES[from], x: 40000, y: -40000 };
         const frame = frameAtLevel(APICES, lost, to, WIDE);
         expect(frame.level).toBe(to);
         const layout = layoutMap(APICES, to, frame.scale);
-        const near = [...layout.blocks.map((block) => block.outline), ...layout.groups.map((group) => group.points)].some((points) => {
-          const box = boxOf(points);
+        const near = [...layout.blocks.map(ringBox), ...layout.groups.map((group) => boxOf(group.points))].some((box) => {
           return box.maxX >= frame.x - WIDE.width / 2 && box.minX <= frame.x + WIDE.width / 2 && box.maxY >= frame.y - WIDE.height / 2 && box.minY <= frame.y + WIDE.height / 2;
         });
         expect(near).toBe(true);
@@ -653,10 +738,10 @@ describe('hexmap · frameAtLevel', () => {
 
   it('conserva el centro, en proporción a la escala, cuando ya hay contenido dentro de la ventana', () => {
     const near = layoutMap(APICES, 0).blocks[0]!;
-    const from: typeof HOME = { level: 0, scale: LEVEL_SCALE[0], x: near.x + 10, y: near.y };
+    const from: typeof HOME = { level: 0, scale: SCALES[0], x: near.x + 10, y: near.y };
     const frame = frameAtLevel(APICES, from, 1, WIDE);
-    expect(frame.scale).toBe(LEVEL_SCALE[1]);
-    expect(frame.x).toBeCloseTo(((near.x + 10) * LEVEL_SCALE[1]) / LEVEL_SCALE[0]);
+    expect(frame.scale).toBe(SCALES[1]);
+    expect(frame.x).toBeCloseTo(((near.x + 10) * SCALES[1]) / SCALES[0]);
   });
 
   it('si en el nivel pedido caben todos en la ventana, los encuadra enteros aunque el centro conservado los recortara', () => {
@@ -668,9 +753,10 @@ describe('hexmap · frameAtLevel', () => {
     expect(bounds.maxY - bounds.minY).toBeLessThanOrEqual(tall.height - 48);
     // Desde el nivel cercano, centrado en la zona de CENTRO: conservar el centro dejaría el grupo de abajo medio fuera.
     const block = layoutMap(near, 0).blocks.find((candidate) => candidate.ids.includes('a'))!;
-    const from: typeof HOME = { level: 0, scale: LEVEL_SCALE[0], x: block.x, y: block.y };
-    const keptY = (block.y * LEVEL_SCALE[2]) / LEVEL_SCALE[0];
-    const keptX = (block.x * LEVEL_SCALE[2]) / LEVEL_SCALE[0];
+    const nearScales = [scaleOf(near, 0), scaleOf(near, 2)] as const;
+    const from: typeof HOME = { level: 0, scale: nearScales[0], x: block.x, y: block.y };
+    const keptY = (block.y * nearScales[1]) / nearScales[0];
+    const keptX = (block.x * nearScales[1]) / nearScales[0];
     const clipped = bounds.minY < keptY - tall.height / 2 + 24 || bounds.maxY > keptY + tall.height / 2 - 24 || bounds.minX < keptX - tall.width / 2 + 24 || bounds.maxX > keptX + tall.width / 2 - 24;
     expect(clipped, 'premisa: conservar el centro recortaría').toBe(true);
     const frame = frameAtLevel(near, from, 2, tall);
@@ -689,10 +775,16 @@ describe('hexmap · frameAtLevel', () => {
   });
 
   it('con un Ápice elegido a la vista en el nivel pedido, se centra en él', () => {
-    const lost: typeof HOME = { level: 2, scale: LEVEL_SCALE[2], x: 40000, y: -40000 };
+    const lost: typeof HOME = { level: 2, scale: SCALES[2], x: 40000, y: -40000 };
     const frame = frameAtLevel(APICES, lost, 0, WIDE, 'a');
     const spot = layoutMap(APICES, 0).blocks.flatMap((block) => block.spots).find((candidate) => candidate.id === 'a')!;
     expect(frame.x).toBeCloseTo(spot.x);
     expect(frame.y).toBeCloseTo(spot.y);
+  });
+
+  it('RF-4 (021) · 4.3: con `radius` el nivel pedido usa la escala de teléfono', () => {
+    const from = frameMap(APICES, WIDE, undefined, R_PHONE);
+    const frame = frameAtLevel(APICES, { ...from, level: 2, scale: scaleOf(APICES, 2, R_PHONE) }, 0, WIDE, 'a', undefined, R_PHONE);
+    expect(frame.scale).toBeCloseTo(scaleOf(APICES, 0, R_PHONE), 9);
   });
 });

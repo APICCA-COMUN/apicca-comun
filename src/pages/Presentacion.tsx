@@ -4,17 +4,18 @@
 // salen de la documentación están en respaldos/rediseno-mapa/textos-propuestos.md, sección «Presentación».
 //
 // La portada repite el orden del Inicio: la columna a la izquierda y el mapa a la derecha. El mapa es un campo de muestra
-// (`presentacionCampo.ts`), decorativo: lo que dice, lo dice también el texto de al lado. La leyenda es el control, como en
-// el sitio: tocar un eje apaga el color de los demás Ápices y un Arco une los que lo tienen. Sin datos reales ni llamadas
+// (`presentacionCampo.ts`) en la forma redonda del sistema «APICCA · Mapa» v2: un punto por celda vacía, un anillo por zona
+// (los de zonas vecinas se cruzan) y los Ápices como discos de 0,8 R; es decorativo: lo que dice, lo dice también el texto
+// de al lado. La leyenda es el control, como en el sitio: tocar un eje apaga el color de los demás Ápices y un Arco une los que lo tienen. Sin datos reales ni llamadas
 // a la base: la página no lee nada.
-import { useId, useMemo, useState, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { AXES, APICE_STAGE_LABEL, APICE_STATUSES, type Axis } from '../../shared/domain/apice';
 import { axisIdentity } from '../../shared/domain/identity';
 import { arcHalo, arcStroke, buildArc } from '../../shared/domain/mapArcs';
 import { Link } from '../app/router';
 import { usePageTitle } from '../app/usePageTitle';
 import { AXIS_LABEL } from '../components/AxisIcon';
-import { Celda, CeldaSuperficie, HexSuperficie, celdaAlto } from '../components/Celda';
+import { Celda, CeldaSuperficie, DiscoMas, DiscoSuperficie, escalaPatron } from '../components/Celda';
 import { Glifo, Icono } from '../components/Glifo';
 import { Logo } from '../components/Logo';
 import { PiezaArco, type ApicePieza } from '../components/PiezaArco';
@@ -33,17 +34,21 @@ const MUESTRA_ACCION: readonly ApicePieza[] = [
   { id: 'd', name: 'Muestra 4', axes: ['agua', 'energía'], status: 'prototipo' },
 ];
 
-/** El ancho de las celdas de la leyenda, como en `LeyendaControl`. */
+/** El diámetro de los discos de la leyenda, como en `LeyendaControl`. */
 const CELDA_LEYENDA = 40;
+
+/** El diámetro del disco de cada paso de «Cómo entrar» y el tamaño de su cifra. */
+const PASO = 44;
+const PASO_CIFRA = 18;
 
 type Estilo = CSSProperties & Record<`--${string}`, string | number>;
 
-/** El campo de muestra: zonas, trama, Ápices y el Arco del eje elegido (o el de muestra). Decorativo. */
+/** El campo de muestra: puntos, anillos de zona, Ápices y el Arco del eje elegido (o el de muestra). Decorativo. */
 function CampoMuestra({ campo, eje }: { campo: Campo; eje: Axis | null }) {
-  const uid = useId().replace(/[^\w-]/g, '');
   const paradas = eje === null ? campo.arcoInicial.map((id) => campo.apices.find((apice) => apice.id === id)!) : apicesConEje(campo, eje);
   const arco = buildArc(paradas, CAMPO_R, { apices: campo.apices });
-  const alto = celdaAlto(CAMPO_R * 2);
+  // El patrón se escala con la celda H3 (R), no con el disco, como el mapa del sistema.
+  const escala = escalaPatron(CAMPO_R * 2);
   const halo = arcHalo(CAMPO_R);
   const trazo = arcStroke(CAMPO_R);
   return (
@@ -54,20 +59,20 @@ function CampoMuestra({ campo, eje }: { campo: Campo; eje: Axis | null }) {
       aria-hidden="true"
       focusable="false"
     >
-      <path className="presentacion__trama" d={campo.trama} />
+      {campo.puntos.map((punto) => (
+        <circle key={punto.key} className="presentacion__punto" cx={punto.x} cy={punto.y} r={campo.radioPunto} style={{ '--i': punto.orden } as Estilo} />
+      ))}
       {campo.zonas.map((zona) => (
-        <polygon key={zona.key} className="presentacion__zona" points={zona.contorno} style={{ '--i': zona.orden } as Estilo} />
+        <circle key={zona.key} className="presentacion__anillo" cx={zona.x} cy={zona.y} r={campo.radioAnillo} style={{ '--i': zona.orden } as Estilo} />
       ))}
-      {campo.apices.map((apice) => (
-        <g
-          key={apice.id}
-          className="presentacion__apice"
-          data-off={eje !== null && !apice.axes.includes(eje) ? 'true' : undefined}
-          style={{ '--i': apice.orden } as Estilo}
-        >
-          <HexSuperficie axes={apice.axes} status={apice.status} ancho={CAMPO_R * 2} x={apice.x - CAMPO_R} y={apice.y - alto / 2} uid={`${uid}-${apice.id}`} />
-        </g>
-      ))}
+      {campo.apices.map((apice) => {
+        const apagado = eje !== null && !apice.axes.includes(eje);
+        return (
+          <g key={apice.id} className="presentacion__apice" data-off={apagado ? 'true' : undefined} style={{ '--i': apice.orden } as Estilo}>
+            <DiscoSuperficie axes={apice.axes} status={apice.status} cx={apice.x} cy={apice.y} r={campo.radioDisco} scale={escala} apagado={apagado} />
+          </g>
+        );
+      })}
       {arco !== null && (
         // La clave cambia con el eje: el Arco se vuelve a montar y se dibuja de nuevo, tramo a tramo.
         <g key={eje ?? 'muestra'} className="presentacion__arco" data-inicial={eje === null ? 'true' : undefined}>
@@ -89,7 +94,7 @@ function CampoMuestra({ campo, eje }: { campo: Campo; eje: Axis | null }) {
   );
 }
 
-/** La leyenda del campo: cinco ejes, uno a la vez. Tocar el elegido lo suelta. */
+/** La leyenda del campo: cinco ejes en disco, uno a la vez. Tocar el elegido lo suelta. */
 function LeyendaMuestra({ eje, onEje }: { eje: Axis | null; onEje: (eje: Axis | null) => void }) {
   return (
     <div className="presentacion__leyenda leyenda-control__fila leyenda-control__fila--ejes" role="group" aria-label="Ejes de la muestra">
@@ -153,12 +158,12 @@ export function estadoDelCampo(campo: Campo, eje: Axis | null): string {
   return `${AXIS_LABEL[eje]}: se encienden ${n} Ápices y un arco los une.`;
 }
 
-/** Una celda de tinta con un número, como el «+N» del mapa: marca los pasos de «Cómo entrar». */
+/** Un disco de papel con el número en tinta, como el «+N» del mapa: marca los pasos de «Cómo entrar». */
 function Paso({ n }: { n: number }) {
   return (
-    <Celda ancho={44} relleno="var(--text)" className="presentacion__paso-celda">
-      <span className="presentacion__paso-cifra">{n}</span>
-    </Celda>
+    <svg className="presentacion__paso-disco" width={PASO} height={PASO} viewBox={`0 0 ${PASO} ${PASO}`} aria-hidden="true" focusable="false">
+      <DiscoMas cx={PASO / 2} cy={PASO / 2} r={PASO / 2} texto={String(n)} tam={PASO_CIFRA} />
+    </svg>
   );
 }
 

@@ -1,4 +1,4 @@
-/* «E3 · Celda»: la Acción Común fuera del mapa (PiezaArco.tsx). Halo de papel y trazo de tinta; sin sombras. */
+/* «E3 · Celda» en forma redonda: la Acción Común fuera del mapa (PiezaArco.tsx). Halo de papel y trazo de tinta; sin sombras. */
 .pieza-arco {
   display: block;
   flex: none;
@@ -30,19 +30,7 @@
   fill: var(--text);
 }
 
-/* La celda «+N»: tinta llena con el número en papel, como la del mapa. */
-.pieza-arco__mas {
-  fill: var(--text);
-  stroke: var(--text);
-  stroke-width: 2px;
-  stroke-linejoin: miter;
-}
-
-.pieza-arco__mas-texto {
-  fill: var(--background);
-  font-size: var(--type-meta-size);
-  font-weight: 800;
-}
+/* El «+N» es el disco de papel de `DiscoMas` (Celda.css): contorno de tinta de 2 px y el número en tinta. */
 
 @media (forced-colors: active) {
   .pieza-arco__trazo {

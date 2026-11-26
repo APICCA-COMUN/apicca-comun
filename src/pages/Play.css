@@ -197,7 +197,9 @@ main.main--play {
   white-space: nowrap;
 }
 
-/* La celda grande del Ápice elegido, bajo su línea de ejes. Con una columna estrecha se encoge en vez de desbordar. */
+/* El disco grande del Ápice elegido, bajo su línea de ejes. `ancho` es su diámetro (280 px) y el contenido de la columna mide entre
+   300 y 344 px (`--col`) con 900 px o más, así que cabe; en un teléfono (320 px) quedan 288 px. Si aun así la columna fuera más estrecha,
+   se encoge en vez de desbordar, y `block-size: auto` lo mantiene redondo (el `viewBox` es cuadrado). */
 .play__ampliacion {
   padding-block: 8px;
   line-height: 0;

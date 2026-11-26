@@ -1,31 +1,15 @@
-// RF-15 (019) · 15.2 · «E3 · Celda» (24-11-2026, Propuesta del asistente): la celda hexagonal como pieza de interfaz, de punta plana (vértices
-// a 0°, 60°…) como las celdas del mapa. `Celda` es el hexágono genérico (relleno, contorno y lo que lleve dentro);
-// `HexSuperficie` y `CeldaSuperficie` lo visten con la superficie de patrón de un Ápice, igual que la celda del mapa
-// (`ApiceCell`, `src/map/GameMap.tsx`): franjas por eje recortadas al hexágono, regla por Etapa y contorno de 2 px.
+// RF-15 (019) · 15.2 · «E3 · Celda» (24-11-2026, Propuesta del asistente), en forma redonda desde el sistema «APICCA · Mapa» v2 (25-11-2026):
+// la celda es un disco, no un hexágono. `Celda` es el disco genérico (relleno, contorno y lo que lleve dentro; `ancho` es su diámetro y el
+// alto es igual); `DiscoSuperficie` y `CeldaSuperficie` lo visten con la superficie de patrón de un Ápice, igual que el disco del mapa
+// (`ApiceCell`, `src/map/GameMap.tsx`): franjas por eje recortadas al círculo, regla por Etapa, eco anclado en (0,3, 0,3) y contorno de
+// 2 px; `DiscoMas` es el disco de papel del «+N» y de los grupos.
 import { useId, type ReactNode } from 'react';
 import type { Axis, ApiceStatus } from '../../shared/domain/apice';
+import { MAP_CELL, type PatternRule } from '../../shared/domain/identity';
 import { SuperficieStripes } from './Superficie';
 import './Celda.css';
 
-const S3 = Math.sqrt(3);
-
-/** Alto de un hexágono de punta plana de `ancho` px de ancho (de vértice a vértice). */
-export const celdaAlto = (ancho: number): number => (ancho * S3) / 2;
-
 const f1 = (value: number): string => value.toFixed(1);
-
-/**
- * Los seis vértices (`points` de un `<polygon>`) del hexágono de `ancho` px, metido media línea de `grosor` hacia dentro para que
- * el contorno, centrado en el borde, no se salga del lienzo.
- */
-export function celdaPuntos(ancho: number, grosor = 0): string {
-  const h = celdaAlto(ancho);
-  const r = ancho / 2 - (grosor / 2) * (2 / S3);
-  return Array.from({ length: 6 }, (_, k) => {
-    const angle = (Math.PI / 3) * k;
-    return `${f1(ancho / 2 + r * Math.cos(angle))},${f1(h / 2 + r * Math.sin(angle))}`;
-  }).join(' ');
-}
 
 /** Píxeles por unidad del patrón para una celda de `ancho` px: la proporción de la celda del mapa (0,42 con 92 px). */
 export const escalaPatron = (ancho: number): number => Number((ancho * 0.00465).toFixed(3));
@@ -34,7 +18,7 @@ export const escalaPatron = (ancho: number): number => Number((ancho * 0.00465).
 export const CONTORNO_SUPERFICIE = 2;
 
 interface CeldaProps {
-  /** Ancho de vértice a vértice, en px. */
+  /** Diámetro del disco, en px; el alto es igual. */
   ancho: number;
   /** Color de relleno (un `var(--…)`); sin él, la celda queda vacía. */
   relleno?: string;
@@ -45,82 +29,121 @@ interface CeldaProps {
   /** Lo que va dentro, centrado: un glifo, un número. */
   children?: ReactNode;
   className?: string;
-  /** Clase del `<polygon>`, para pintarlo desde una hoja (los colores de eje van así, en clases «superficie»). */
+  /** Clase del `<circle>`, para pintarlo desde una hoja (los colores de eje van así, en clases «superficie»). */
   formaClassName?: string;
 }
 
-/** Una celda hexagonal: relleno, contorno y, si hay, su contenido centrado. Es decorativa: el nombre lo da quien la usa. */
+/** Una celda redonda: relleno, contorno y, si hay, su contenido centrado. El contorno queda media línea hacia dentro, para que no lo
+    recorte el lienzo. Es decorativa: el nombre lo da quien la usa. */
 export function Celda({ ancho, relleno, contorno, grosor = 0, children, className, formaClassName }: CeldaProps) {
-  const alto = celdaAlto(ancho);
   const style: React.CSSProperties = {};
   if (relleno !== undefined) style.fill = relleno;
   if (contorno !== undefined) {
     style.stroke = contorno;
     style.strokeWidth = grosor;
-    style.strokeLinejoin = 'miter';
   }
+  const r = ancho / 2 - (contorno === undefined ? 0 : grosor) / 2;
   return (
-    <span className={['celda', className].filter(Boolean).join(' ')} style={{ inlineSize: ancho, blockSize: alto }}>
-      <svg className="celda__forma" width={ancho} height={alto} viewBox={`0 0 ${f1(ancho)} ${f1(alto)}`} aria-hidden="true" focusable="false">
-        <polygon className={['celda__poligono', formaClassName].filter(Boolean).join(' ')} points={celdaPuntos(ancho, contorno === undefined ? 0 : grosor)} style={style} />
+    <span className={['celda', className].filter(Boolean).join(' ')} style={{ inlineSize: ancho, blockSize: ancho }}>
+      <svg className="celda__forma" width={ancho} height={ancho} viewBox={`0 0 ${f1(ancho)} ${f1(ancho)}`} aria-hidden="true" focusable="false">
+        <circle className={['celda__poligono', formaClassName].filter(Boolean).join(' ')} cx={ancho / 2} cy={ancho / 2} r={r} style={style} />
       </svg>
       {children !== undefined && <span className="celda__dentro">{children}</span>}
     </span>
   );
 }
 
-interface HexSuperficieProps {
+interface DiscoSuperficieProps {
   axes: readonly Axis[];
   status: ApiceStatus;
-  ancho: number;
-  /** Esquina superior izquierda de la celda dentro del SVG que la contiene. */
-  x?: number;
-  y?: number;
-  /** Prefijo único del recorte (varias celdas en un mismo SVG). */
-  uid: string;
+  /** Centro y radio del disco dentro del SVG que lo contiene. */
+  cx: number;
+  cy: number;
+  r: number;
+  /** Grosor del contorno, en px (2 por defecto; la marca de elegido lleva su propio trazo aparte). */
   grosor?: number;
+  /** Píxeles por unidad del patrón; por defecto `escalaPatron(2 · r / 0,8)`, es decir, 2R de la celda que lo contiene, como `disco()` del sistema. */
+  scale?: number;
+  /** Disco apagado por un filtro: papel, patrón y contorno en `trama`. */
+  apagado?: boolean;
+  /** Fuerza otra regla (leyendas); sin ella, la de la Etapa. */
+  rule?: PatternRule;
 }
 
-/** La superficie de patrón de un Ápice recortada al hexágono, con su contorno: un `<g>` para llevar dentro de un SVG. */
-export function HexSuperficie({ axes, status, ancho, x = 0, y = 0, uid, grosor = CONTORNO_SUPERFICIE }: HexSuperficieProps) {
-  const alto = celdaAlto(ancho);
-  const clip = `celda-${uid}`;
+/** La superficie de patrón de un Ápice recortada al círculo, con su contorno: un `<g>` para llevar dentro de un SVG (`disco()` del sistema). */
+export function DiscoSuperficie({ axes, status, cx, cy, r, grosor = CONTORNO_SUPERFICIE, scale, apagado = false, rule }: DiscoSuperficieProps) {
+  const clip = `disco-${useId().replace(/[^\w-]/g, '')}`;
   return (
-    <g transform={x === 0 && y === 0 ? undefined : `translate(${f1(x)} ${f1(y)})`}>
+    <g className={['celda__disco', apagado && 'celda__disco--apagado'].filter(Boolean).join(' ')}>
       <defs>
         <clipPath id={clip}>
-          <polygon points={celdaPuntos(ancho)} />
+          <circle cx={f1(cx)} cy={f1(cy)} r={f1(r)} />
         </clipPath>
       </defs>
       <g clipPath={`url(#${clip})`}>
-        <SuperficieStripes axes={axes} status={status} width={ancho} height={alto} scale={escalaPatron(ancho)} />
+        <SuperficieStripes
+          axes={axes}
+          status={status}
+          {...(rule === undefined ? {} : { rule })}
+          width={2 * r}
+          height={2 * r}
+          x={cx - r}
+          y={cy - r}
+          scale={scale ?? escalaPatron((2 * r) / MAP_CELL.disc)}
+          anchor={MAP_CELL.echoAnchor}
+        />
       </g>
-      <polygon className="celda__contorno" points={celdaPuntos(ancho, grosor)} style={{ strokeWidth: grosor }} />
+      {grosor > 0 && <circle className="celda__contorno" cx={f1(cx)} cy={f1(cy)} r={f1(r - grosor / 2)} style={{ strokeWidth: grosor }} />}
     </g>
   );
 }
 
-interface CeldaSuperficieProps extends Omit<HexSuperficieProps, 'uid' | 'x' | 'y'> {
+interface DiscoMasProps {
+  cx: number;
+  cy: number;
+  r: number;
+  /** Lo que dice el disco: «+3», o el número de un grupo. */
+  texto: string;
+  /** Tamaño del texto, en px; por defecto, la mitad del radio. */
+  tam?: number;
+}
+
+/** El disco del «+N» y de los grupos (`discoMas` del sistema): papel con contorno de 2 px en tinta y el número en tinta. Un `<g>` para llevar dentro de un SVG. */
+export function DiscoMas({ cx, cy, r, texto, tam = r / 2 }: DiscoMasProps) {
+  return (
+    <g className="celda__mas">
+      <circle className="celda__mas-disco" cx={f1(cx)} cy={f1(cy)} r={f1(r - 1)} />
+      <text className="celda__mas-texto" x={f1(cx)} y={f1(cy + tam * 0.35)} textAnchor="middle" fontSize={tam}>
+        {texto}
+      </text>
+    </g>
+  );
+}
+
+interface CeldaSuperficieProps {
+  axes: readonly Axis[];
+  status: ApiceStatus;
+  /** Diámetro del disco, en px; el SVG mide `ancho × ancho`. */
+  ancho: number;
+  grosor?: number;
   /** Con nombre accesible propio; sin él, decorativa. */
   label?: string;
   className?: string;
 }
 
-/** Una celda con la superficie de patrón de un Ápice, como SVG propio. */
+/** Una celda redonda con la superficie de patrón de un Ápice, como SVG propio. */
 export function CeldaSuperficie({ axes, status, ancho, grosor, label, className }: CeldaSuperficieProps) {
-  const uid = useId().replace(/[^\w-]/g, '');
-  const alto = celdaAlto(ancho);
   const a11y = label === undefined ? { 'aria-hidden': true as const } : { role: 'img', 'aria-label': label };
   return (
     <svg
       className={['celda-superficie', className].filter(Boolean).join(' ')}
       width={ancho}
-      height={alto}
-      viewBox={`0 0 ${f1(ancho)} ${f1(alto)}`}
+      height={ancho}
+      viewBox={`0 0 ${f1(ancho)} ${f1(ancho)}`}
       focusable="false"
       {...a11y}
     >
-      <HexSuperficie axes={axes} status={status} ancho={ancho} uid={uid} {...(grosor === undefined ? {} : { grosor })} />
+      <DiscoSuperficie axes={axes} status={status} cx={ancho / 2} cy={ancho / 2} r={ancho / 2} {...(grosor === undefined ? {} : { grosor })} />
     </svg>
   );
 }

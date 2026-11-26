@@ -105,10 +105,13 @@ describe('SiteHeader', () => {
     const link = screen.getByRole('link', { name: 'Lo mío, @ana, Persona inscrita' });
     expect(link.getAttribute('href')).toBe('/?mio=1');
     expect(link.querySelector('.account-celda__letra')?.textContent).toBe('A');
-    // «E3 · Celda»: la inicial va dentro de una celda hexagonal (seis vértices), decorativa; el nombre lo da el enlace.
+    // Forma redonda (25-11-2026, Propuesta del asistente): la inicial va dentro de un círculo de contorno de tinta, decorativo; el nombre lo da el enlace.
     const celda = link.querySelector('.account-celda')!;
     expect(celda.getAttribute('aria-hidden')).toBe('true');
-    expect(celda.querySelector('polygon')!.getAttribute('points')!.split(' ')).toHaveLength(6);
+    expect(celda.querySelector('polygon')).toBeNull();
+    const circulo = celda.querySelector('circle')!;
+    expect(circulo.getAttribute('cx')).toBe(circulo.getAttribute('cy'));
+    expect(Number(circulo.getAttribute('r'))).toBeCloseTo(21);
     expect(link.querySelector('.account-initial')).toBeNull();
     expect(link.querySelector('.account-entry__name')?.textContent).toBe('@ana');
     expect(link.querySelector('.account-entry__role')?.textContent).toBe('Persona inscrita');

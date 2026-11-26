@@ -18,6 +18,7 @@ import { SessionProvider } from '../../src/app/session';
 import { firebaseSessionSource } from '../../src/data/sessionSource';
 import { signInAs, signOutNow } from './session';
 import { APICE_IDS, AUTHOR, CONSTITUTION_IDS, FACILITATOR } from './seed-data';
+import { expectMapCellFocusRing, isMapCell } from './map-focus';
 
 type Account = typeof AUTHOR | typeof FACILITATOR;
 
@@ -203,6 +204,12 @@ async function expectFocusRings(expectedColor: string, supportColor: string = ex
       break;
     }
     seen.add(active);
+    // Excepción de la forma redonda: la celda del mapa (`.game-map__cell`) mide la caja del hexágono H3 y no lleva contorno de caja
+    // (`outline: none`); su foco es el anillo de 3 px del disco (`circle.game-map__focus-ring`), del mismo color que el foco del sitio.
+    if (isMapCell(active)) {
+      expectMapCellFocusRing(active, expectedColor);
+      continue;
+    }
     const style = getComputedStyle(active);
     const tag = active.outerHTML.slice(0, 80);
     expect(active.matches(':focus-visible'), tag).toBe(true);

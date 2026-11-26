@@ -1,4 +1,4 @@
-/* «E3 · Celda»: la línea de ejes (EjesLinea.tsx). Las clases que pintan color de eje llevan «superficie» en el nombre
+/* «E3 · Celda» en forma redonda: la línea de ejes (EjesLinea.tsx). Las clases que pintan color de eje llevan «superficie» en el nombre
    (RF-15 (019) · 15.2). Solo tokens; sin sombras. */
 .ejes-linea {
   display: flex;
@@ -23,8 +23,7 @@
 
 .ejes-linea__superficie {
   stroke: var(--contorno-superficie);
-  stroke-width: 2px;
-  stroke-linejoin: miter;
+  stroke-width: var(--stroke-outline);
 }
 
 .ejes-linea__superficie--agua {
@@ -50,8 +49,7 @@
 .ejes-linea__hueca {
   fill: none;
   stroke: var(--text-muted);
-  stroke-width: 2px;
-  stroke-linejoin: miter;
+  stroke-width: var(--stroke-outline);
 }
 
 @media (forced-colors: active) {

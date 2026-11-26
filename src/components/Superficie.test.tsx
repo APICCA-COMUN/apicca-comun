@@ -2,7 +2,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AXES } from '../../shared/domain/apice';
-import { AXIS_ICONS, axisIdentity } from '../../shared/domain/identity';
+import { axisIdentity, glyph } from '../../shared/domain/identity';
 import { Glifo, Icono, LeyendaEjes, LeyendaEtapa } from './Glifo';
 import { Superficie } from './Superficie';
 
@@ -32,15 +32,38 @@ describe('Superficie', () => {
 });
 
 describe('Glifo', () => {
-  it.each(AXES)('el glifo de %s sobre su losa es el de AXIS_ICONS', (axis) => {
+  it.each(AXES)('el glifo de %s sobre su disco va a 0,25 del lado, como `ficha()` del sistema v2', (axis) => {
     const { container } = render(<Glifo axis={axis} />);
-    expect(container.querySelector('.glifo__losa')).not.toBeNull();
-    expect(container.querySelector('.glifo__forma')!.getAttribute('d')).toBe(AXIS_ICONS[axisIdentity(axis).key].d);
+    const key = axisIdentity(axis).key;
+    expect(container.querySelector('.glifo__forma')!.getAttribute('d')).toBe(glyph(key, 12, 12, 24 * 0.25).d);
   });
 
-  it('suelto no lleva losa', () => {
+  it('el disco del eje es un círculo de radio size/2 − 1, centrado, en lugar de la losa cuadrada', () => {
+    const { container } = render(<Glifo axis="agua" size={30} />);
+    expect(container.querySelector('svg')!.classList.contains('glifo--disco')).toBe(true);
+    expect(container.querySelector('rect')).toBeNull();
+    const disco = container.querySelector('circle.glifo__disco')!;
+    expect(disco.getAttribute('r')).toBe('14');
+    expect(disco.getAttribute('cx')).toBe('15');
+    expect(disco.getAttribute('cy')).toBe('15');
+  });
+
+  it('el glifo queda centrado en el disco: su caja es simétrica respecto del centro', () => {
+    for (const axis of AXES) {
+      const { container, unmount } = render(<Glifo axis={axis} size={40} />);
+      const nums = container.querySelector('.glifo__forma')!.getAttribute('d')!.match(/-?\d+(?:\.\d+)?/g)!.map(Number);
+      const xs = nums.filter((_, i) => i % 2 === 0);
+      const ys = nums.filter((_, i) => i % 2 === 1);
+      expect((Math.min(...xs) + Math.max(...xs)) / 2).toBeCloseTo(20, 0);
+      expect((Math.min(...ys) + Math.max(...ys)) / 2).toBeCloseTo(20, 0);
+      unmount();
+    }
+  });
+
+  it('suelto no lleva disco', () => {
     const { container } = render(<Glifo axis="agua" tile={false} />);
-    expect(container.querySelector('.glifo__losa')).toBeNull();
+    expect(container.querySelector('.glifo__disco')).toBeNull();
+    expect(container.querySelector('svg')!.classList.contains('glifo--disco')).toBe(false);
   });
 });
 

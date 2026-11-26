@@ -29,7 +29,7 @@ import { Play, rowsThatFit } from './Play';
 const mapState = vi.hoisted(() => ({
   fail: false,
   /** Dónde dice el mapa que cae lo elegido (`onAnchor`); `null`, en ningún lugar visible. */
-  anchor: null as { x: number; y: number } | null,
+  anchor: null as { x: number; y: number; r: number } | null,
   /** Las últimas propiedades que la página le dio al mapa. */
   props: null as { level?: number; onLevelChange?: (level: 0 | 1 | 2) => void; dimmedIds?: ReadonlySet<string>; hideZoomControls?: boolean } | null,
 }));
@@ -1362,10 +1362,10 @@ describe('Play · la línea de llamada (E3 · Celda)', () => {
   };
   const discOf = (svg: Element) => [svg.querySelector('.llamada__disco')!.getAttribute('cx'), svg.querySelector('.llamada__disco')!.getAttribute('cy')];
 
-  it('con 900 px o más, un Ápice elegido muestra su celda grande de 280 y la línea sale 8 px a la derecha de su borde y llega al lugar del Ápice en el mapa', async () => {
+  it('con 900 px o más, un Ápice elegido muestra su disco grande de 280 y la línea sale a 8 px de su borde y llega a 0,72 del radio del disco del Ápice en el mapa', async () => {
     viewport(true);
     layout();
-    mapState.anchor = { x: 700, y: 400 };
+    mapState.anchor = { x: 700, y: 400, r: 36.8 };
     window.history.replaceState(null, '', '/apices/a2');
     setup(VISITOR);
     await map();
@@ -1375,17 +1375,27 @@ describe('Play · la línea de llamada (E3 · Celda)', () => {
       return found!;
     });
     expect(big.getAttribute('width')).toBe('280');
+    expect(big.getAttribute('height')).toBe('280');
     await waitFor(() => expect(llamada()).not.toBeNull());
-    // Borde derecho de la celda (320) + 8, al medio de su alto (200 + 140) menos el borde del contenedor (60).
-    expect(startOf(llamada()!)).toBe('328.0,280.0');
-    expect(discOf(llamada()!)).toEqual(['700', '340']);
+    // Centro del disco grande (40 + 140, 200 + 140) y del disco del mapa (700, 400), ambos menos el origen del contenedor (0, 60).
+    const [gx, gy, mx, my] = [180, 280, 700, 340];
+    const d = Math.hypot(mx - gx, my - gy);
+    const [sx, sy] = startOf(llamada()!).split(',').map(Number);
+    // Sale a r + 8 = 148 del centro del disco grande, sobre la recta entre los centros.
+    expect(Math.hypot(sx! - gx, sy! - gy)).toBeCloseTo(148, 0);
+    expect((sx! - gx) / 148).toBeCloseTo((mx - gx) / d, 1);
+    expect((sy! - gy) / 148).toBeCloseTo((my - gy) / d, 1);
+    // Llega a 0,72 · r del centro del disco del mapa, del lado de la columna.
+    const [ex, ey] = discOf(llamada()!).map(Number);
+    expect(Math.hypot(ex! - mx, ey! - my)).toBeCloseTo(0.72 * 36.8, 0);
+    expect(Math.hypot(ex! - gx, ey! - gy)).toBeLessThan(d);
     expect(llamada()!.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('la línea se va al cerrar el panel del Ápice', async () => {
     viewport(true);
     layout();
-    mapState.anchor = { x: 700, y: 400 };
+    mapState.anchor = { x: 700, y: 400, r: 36.8 };
     window.history.replaceState(null, '', '/apices/a2');
     setup(VISITOR);
     await map();
@@ -1397,7 +1407,8 @@ describe('Play · la línea de llamada (E3 · Celda)', () => {
   it('con una Acción Común elegida, la línea sale 6 px a la derecha de su Arco', async () => {
     viewport(true);
     layout();
-    mapState.anchor = { x: 700, y: 400 };
+    // Una Acción Común no tiene disco en el mapa: radio 0.
+    mapState.anchor = { x: 700, y: 400, r: 0 };
     window.history.replaceState(null, '', '/acciones/c1');
     const { source } = fakeActions([summary('c1', ['a1', 'a2'])]);
     const { container } = setup(VISITOR, { actionSource: source });
@@ -1413,7 +1424,7 @@ describe('Play · la línea de llamada (E3 · Celda)', () => {
   it('en un teléfono (menos de 900 px) no hay línea, aunque el mapa sepa dónde cae lo elegido; la celda grande sigue en la columna', async () => {
     viewport(false);
     layout();
-    mapState.anchor = { x: 700, y: 400 };
+    mapState.anchor = { x: 700, y: 400, r: 36.8 };
     window.history.replaceState(null, '', '/apices/a2');
     setup(VISITOR);
     await map();
@@ -1435,7 +1446,7 @@ describe('Play · la línea de llamada (E3 · Celda)', () => {
   it('sin nada elegido (Inicio) no hay línea; y en un formulario tampoco', async () => {
     viewport(true);
     layout();
-    mapState.anchor = { x: 700, y: 400 };
+    mapState.anchor = { x: 700, y: 400, r: 36.8 };
     const { unmount } = setup(VISITOR);
     await map();
     expect(llamada()).toBeNull();
@@ -1449,7 +1460,7 @@ describe('Play · la línea de llamada (E3 · Celda)', () => {
 
   it('si la celda sale de lo que la columna deja ver (se desplazó), la línea se esconde', async () => {
     viewport(true);
-    mapState.anchor = { x: 700, y: 400 };
+    mapState.anchor = { x: 700, y: 400, r: 36.8 };
     // La celda cae bajo el borde inferior de la columna (60 + 740 = 800).
     Element.prototype.getBoundingClientRect = function (this: Element) {
       if (this.classList.contains('play__body')) return rect(0, 60, 1200, 740);

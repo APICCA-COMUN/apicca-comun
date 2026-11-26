@@ -36,7 +36,7 @@
   gap: 12px;
 }
 
-/* El botón es una columna: la celda y su nombre. Sin caja: el contorno lo dan la celda y el foco. */
+/* El botón es una columna: el disco y su nombre. Sin caja: el contorno lo dan el disco y el foco. */
 .leyenda-control__boton {
   display: flex;
   flex-direction: column;
@@ -81,7 +81,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  block-size: 35px;
+  /* El alto del disco de eje y de Etapa (40 px); el hexágono medía 35. */
+  block-size: 40px;
 }
 
 .leyenda-control__nombre {
@@ -110,7 +111,7 @@
   }
 }
 
-/* El eje encendido: el color del eje en la celda; el glifo, siempre en `glifo-sobre-eje`. */
+/* El eje encendido: el color del eje en el disco; el glifo, siempre en `glifo-sobre-eje`. */
 .leyenda-control__superficie--agua {
   fill: var(--axis-agua-fill);
 }

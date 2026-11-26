@@ -6,7 +6,9 @@
 // - todo tamaño de texto sale de `TYPE_SCALE` (como en design-019) y el h1 usa `hero`;
 // - los botones de la leyenda miden 44 px o más, de alto y de ancho;
 // - con movimiento, todo termina de animarse en menos de 3 s;
-// - con colores forzados, el campo toma los colores del sistema y nada se desborda.
+// - el campo y las piezas son redondos (forma redonda del sistema v2): un anillo por zona, un punto por celda vacía, discos de Ápice,
+//   y la tira de la firma son cinco discos que no se tocan;
+// - con colores forzados, el campo toma los colores del sistema (puntos y anillos en GrayText) y nada se desborda.
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { act } from 'react';
@@ -253,6 +255,39 @@ describe('Presentación previa al lanzamiento (25-11-2026) · medidas', () => {
     }
   });
 
+  it.each([360, 1280])('a %i px el campo es redondo: anillos, puntos y discos, sin hexágonos, y los discos caben en su anillo', async (width) => {
+    await montar('light', width);
+    const campo = host!.querySelector('svg.presentacion__mapa')!;
+    const anillos = [...campo.querySelectorAll<SVGCircleElement>('circle.presentacion__anillo')];
+    expect(anillos).toHaveLength(14);
+    expect(campo.querySelectorAll('circle.presentacion__punto')).toHaveLength(14 * 7 - 20);
+    expect(campo.querySelectorAll('g.presentacion__apice circle.celda__contorno')).toHaveLength(20);
+    expect(campo.querySelector('polygon')).toBeNull();
+    // Cada anillo es un círculo medido en pantalla (el trazo es de 1,5 px y no engorda al escalar).
+    for (const anillo of anillos) {
+      const caja = anillo.getBoundingClientRect();
+      expect(Math.abs(caja.width - caja.height), 'anillo redondo').toBeLessThan(2);
+      expect(parseFloat(getComputedStyle(anillo).strokeWidth)).toBeCloseTo(1.5, 1);
+    }
+  });
+
+  it('la tira de la firma son cinco discos de 48 px que no se tocan', async () => {
+    await montar('light', 1280);
+    const discos = [...host!.querySelectorAll<HTMLElement>('.presentacion__firma > .celda')];
+    expect(discos).toHaveLength(5);
+    const centros = discos.map((disco) => {
+      const caja = disco.getBoundingClientRect();
+      expect(caja.width).toBeCloseTo(48, 0);
+      expect(caja.height).toBeCloseTo(48, 0);
+      return { x: caja.left + caja.width / 2, y: caja.top + caja.height / 2 };
+    });
+    for (let i = 0; i < centros.length; i += 1) {
+      for (let j = i + 1; j < centros.length; j += 1) {
+        expect(Math.hypot(centros[i]!.x - centros[j]!.x, centros[i]!.y - centros[j]!.y), `discos ${i} y ${j}`).toBeGreaterThan(48);
+      }
+    }
+  });
+
   it('los dos enlaces de «Solicitar inscripción» miden 44 px o más de alto', async () => {
     await montar('light', 360);
     const enlaces = [...host!.querySelectorAll<HTMLAnchorElement>('a[href="/solicitar"]')];
@@ -266,7 +301,7 @@ describe('Presentación previa al lanzamiento (25-11-2026) · movimiento', () =>
     await media([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
     const inicio = performance.now();
     await montar('light', 1280, false);
-    // La entrada sí anima (zonas, Ápices y Arco) y todo queda quieto antes de 3 s.
+    // La entrada sí anima (puntos, anillos, Ápices y Arco) y todo queda quieto antes de 3 s.
     expect(enCurso().length).toBeGreaterThan(0);
     await waitFor(() => enCurso().length === 0, 3000);
     expect(performance.now() - inicio).toBeLessThan(3000);
@@ -303,9 +338,14 @@ describe('Presentación previa al lanzamiento (25-11-2026) · colores forzados',
       return computed;
     };
     const trazo = host!.querySelector('path.presentacion__arco-trazo')!;
-    const zona = host!.querySelector('polygon.presentacion__zona')!;
+    const anillo = host!.querySelector('circle.presentacion__anillo')!;
+    const punto = host!.querySelector('circle.presentacion__punto')!;
+    const disco = host!.querySelector('g.presentacion__apice circle.celda__contorno')!;
     expect(getComputedStyle(trazo).stroke).toBe(color('CanvasText', 'color'));
-    expect(getComputedStyle(zona).stroke).toBe(color('CanvasText', 'color'));
+    // Puntos y anillos en GrayText (decoración); el contorno de los discos, en CanvasText.
+    expect(getComputedStyle(anillo).stroke).toBe(color('GrayText', 'color'));
+    expect(getComputedStyle(punto).fill).toBe(color('GrayText', 'color'));
+    expect(getComputedStyle(disco).stroke).toBe(color('CanvasText', 'color'));
     expect(getComputedStyle(host!.querySelector('circle.presentacion__arco-disco')!).fill).toBe(color('CanvasText', 'color'));
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
     // Los botones de la leyenda siguen visibles y con su tamaño.

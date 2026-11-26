@@ -249,7 +249,7 @@ a.icon-button {
 }
 
 .icon-button[aria-pressed='true'] {
-  border-block-end: var(--stroke-zone) solid var(--text);
+  border-block-end: var(--stroke-mark) solid var(--text);
 }
 
 /* Diálogo abierto (RF-4 (003) · 4.7, D-T6 (003)): mientras el `body` contiene un diálogo, todo principal de fuera

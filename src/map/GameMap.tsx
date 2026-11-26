@@ -1,12 +1,16 @@
 // RF-4 (021) · 4.1 a 4.4, RF-6 (021) · 6.1 a 6.3, RF-7 (021) · 7.1 a 7.5, RF-8 (021) · 8.1 a 8.6, RF-9 (021) · 9.1, 9.2,
 // D-T17 (021) · Lienzo del mapa propio, teselado con H3 y dibujado con las superficies del sistema «APICCA · Mapa».
-// Dibuja lo que calcula `shared/domain/hexmap.ts`: la trama de las zonas, los bordes de zona y los Arcos en capas SVG
-// decorativas y, entre ellas, un botón por celda de Ápice, por grupo y por «+N». Sin teselas, sin imágenes y sin ninguna
-// petición a la red; los colores salen de los tokens (GameMap.css).
-// - Una zona son siete celdas con un borde de 4 px. Cada Ápice es una celda con su superficie de patrón: el color dice el
-//   eje, el glifo lo repite y la regla dice la Etapa. Un Ápice de varios ejes va en franjas verticales.
-// - Los rótulos (la zona y la Acción Común) van fuera de las celdas; el nombre de un Ápice aparece junto a su celda
-//   al elegirla, al apuntarla o al enfocarla, nunca sobre el patrón.
+// Dibuja lo que calcula `shared/domain/hexmap.ts`: los puntos de la trama, los anillos de zona, los rótulos de zona y los
+// Arcos en capas SVG decorativas y, entre ellas, un botón por celda de Ápice, por grupo y por «+N». Sin teselas, sin
+// imágenes y sin ninguna petición a la red; los colores salen de los tokens (GameMap.css).
+// - Forma redonda (sistema «APICCA · Mapa» v2, 25-11-2026; RF-4 (021) · 4.3): R = 46 px (25,5 en teléfono, `useCellRadius`).
+//   Una zona es un anillo envolvente en `trama` con un punto por celda vacía; la zona marcada (la del Ápice elegido, o la
+//   apuntada o enfocada, `markedZone`) lleva el anillo y el rótulo en tinta. Cada Ápice es un disco de 0,8 R con su
+//   superficie de patrón: el color dice el eje, el glifo lo repite y la regla dice la Etapa; un Ápice de varios ejes va
+//   en franjas verticales. El elegido lleva la marca de 4 px; el foco del teclado, un anillo de 3 px. El área de toque
+//   sigue siendo la celda H3 entera, un hexágono invisible.
+// - Los rótulos (la zona y la Acción Común) van fuera de los discos; el de zona va donde menos pisa (`mapLabels.ts`).
+//   El nombre de un Ápice aparece junto a su celda al elegirla, al apuntarla o al enfocarla, nunca sobre el patrón.
 // - Tres niveles (zona, ciudad y región). Al abrir encuadra todo; el encuadre se recalcula solo cuando cambia el
 //   conjunto de Ápices. Elegir un grupo acerca hasta sus zonas y deja el foco en una de sus celdas.
 // - Se mueve arrastrando, con los botones y con el teclado: con el foco en el lienzo, las flechas lo desplazan y + y -
@@ -47,9 +51,11 @@ import {
   frameOn,
   layoutMap,
   mapNeighbor,
+  markedZone,
   scaleBar,
-  zonesTessellationPath,
+  zoneDots,
   type MapBlock,
+  type MapCell,
   type MapFrame,
   type MapGroup,
   type MapLayout,
@@ -59,7 +65,9 @@ import {
   type MapVertex,
   type MapViewport,
 } from '../../shared/domain/hexmap';
+import { MAP_CELL } from '../../shared/domain/identity/tokens';
 import { buildArc, placeArcLabel, type Arc, type ArcLabelBox } from '../../shared/domain/mapArcs';
+import { placeZoneLabels, zoneLabelsToDraw, zoneText, type LabelDisc, type ZoneLabel } from '../../shared/domain/mapLabels';
 import {
   pathLabelWidth,
   pathPoints,
@@ -69,12 +77,14 @@ import {
   type LabelRect,
   type PathPoint,
 } from '../../shared/domain/mapPaths';
+import { discRadius } from '../../shared/domain/mapShape';
 import { Dialog } from '../components/Dialog';
 import { Glifo } from '../components/Glifo';
-import { CeldaSuperficie } from '../components/Celda';
-import { SuperficieStripes, axesText } from '../components/Superficie';
+import { CeldaSuperficie, DiscoMas, DiscoSuperficie } from '../components/Celda';
+import { axesText } from '../components/Superficie';
 import type { ListedApice } from '../data/apices';
 import { ArcLayer, type ArcItem } from './ArcLayer';
+import { useCellRadius } from './useCellRadius';
 import { bindModifierWheelZoom } from './wheel';
 import './GameMap.css';
 
@@ -88,6 +98,16 @@ export interface MapPath {
   /** Su eje: el glifo de su rótulo. Sin eje, el rótulo va sin glifo. */
   axis?: Axis | null;
   draft?: boolean;
+}
+
+/**
+ * Dónde cae lo elegido, en coordenadas de la ventana (`client`): el centro de su disco y el radio del disco (`r`), para que
+ * la línea de llamada llegue a él (`Llamada.tsx`); con una Acción Común elegida, la muestra central de su Arco y `r` 0.
+ */
+export interface MapAnchor {
+  x: number;
+  y: number;
+  r: number;
 }
 
 interface Props {
@@ -119,12 +139,12 @@ interface Props {
   /** Los Ápices que el filtro deja fuera (`dimmedIds` de `discovery.ts`): se dibujan apagados, siguen siendo botones. */
   dimmedIds?: ReadonlySet<string>;
   /**
-   * Dónde cae lo elegido, en coordenadas de la ventana (`client`): el punto medio del borde de abajo de la celda del Ápice
-   * elegido, 4 px más abajo; o, con una Acción Común elegida, la muestra central de su Arco. Se llama tras cada cambio de
-   * encuadre, arrastre o cambio de tamaño, solo si el punto se movió más de 0,5 px, y con `null` si no hay elección o
-   * queda fuera de la ventana del mapa.
+   * Dónde cae lo elegido (`MapAnchor`): el centro y el radio del disco del Ápice elegido (el suyo, el del «+N» de su zona o
+   * el de su grupo); o, con una Acción Común elegida, la muestra central de su Arco, con `r` 0. Se llama tras cada cambio de
+   * encuadre, arrastre o cambio de tamaño, solo si el punto o el radio cambiaron más de 0,5 px, y con `null` si no hay
+   * elección o el centro queda fuera de la ventana del mapa.
    */
-  onAnchor?(point: { x: number; y: number } | null): void;
+  onAnchor?(point: MapAnchor | null): void;
   /** El nivel de acercamiento, llevado desde fuera. Sin él, el mapa lo lleva solo. */
   level?: MapLevel;
   /** El nivel cambió (por los controles, la rueda, el teclado o al acercar un grupo): con `level`, la página decide si lo sigue. */
@@ -137,6 +157,11 @@ interface Props {
    * `level` manda sobre esto.
    */
   startClose?: boolean;
+  /**
+   * R de la celda, en píxeles (RF-4 (021) · 4.3): sin él, el de la pantalla (`useCellRadius`: 46, o 25,5 en teléfono). Al
+   * cambiar, el mapa vuelve al encuadre inicial.
+   */
+  cellRadius?: number;
 }
 
 /** Ventana de respaldo, para cuando el lienzo todavía no se puede medir. */
@@ -149,12 +174,20 @@ const DRAG_THRESHOLD = 4;
 const FOCUS_MARGIN = 60;
 /** Un gesto de pellizco manda muchos eventos de rueda: los repetidos en el mismo sentido se ignoran este tiempo. */
 const WHEEL_PAUSE_MS = 300;
-/** El teselado vacío se recalcula cuando el centro cambia de casilla de este tamaño, no en cada píxel de arrastre. */
-const TESSELLATION_SNAP = 240;
-/** Píxeles por unidad del patrón de las celdas: el del sistema, algo más denso para que se lea a 92 px. */
-const PATTERN_SCALE = 0.42;
-/** Hasta dónde llega, medido desde el borde de la celda, el contorno discontinuo del boceto (en píxeles). El elegido ya no lleva anillo: lo dice la línea de llamada y su contorno de 4 px. */
-const RING_SKETCH = 19;
+/**
+ * Propuesta del asistente (25-11-2026): el boceto del visitante (RF-23 (021) · 23.2) es un círculo discontinuo a 9 px por
+ * fuera de su disco, más allá del anillo de foco (4,5 px). El sistema no lo dibuja; el elegido no lleva anillo: lo dicen la
+ * línea de llamada y su marca de 4 px.
+ */
+const SKETCH_GAP = 9;
+/** Los rótulos de zona esquivan una de cada cuatro muestras de cada Arco, como discos de 3 px (`Mapa` del sistema). */
+const ARC_SAMPLE_STEP = 4;
+const ARC_SAMPLE_R = 3;
+/**
+ * Propuesta del asistente (25-11-2026): el disco de cada fila de la lista del «+N» mide lo que el disco de la celda de 48 px
+ * de antes: 0,8 de su radio (48 / √3), 44 px de diámetro.
+ */
+const DIALOG_DISC = Math.round(2 * discRadius(48 / Math.sqrt(3)));
 
 /** Lo que cada rótulo deja libre contra el borde del lienzo. */
 const VIEW_MARGIN = 8;
@@ -226,13 +259,11 @@ function shapeOf(points: readonly MapVertex[]): Shape {
   };
 }
 
-/** La celda crecida `grow` píxeles hacia afuera, desde su centro (`radius` es su arista). */
-function grown(points: readonly MapVertex[], center: MapPlace | { x: number; y: number }, radius: number, grow: number): string {
-  const k = 1 + grow / ((radius * Math.sqrt(3)) / 2);
-  return pointsText(points.map(([x, y]) => [center.x + (x - center.x) * k, center.y + (y - center.y) * k] as const));
-}
+/** Un número con un decimal, para los atributos del SVG. */
+const f1 = (value: number): number => Math.round(value * 10) / 10;
 
-const safeId = (value: string): string => value.replace(/[^\w-]/g, '_');
+/** El id de la zona que nombra un lugar enfocable: el «+N» (`more:clave`) es su zona; lo demás, su propio id. */
+const zoneIdOf = (id: string): string => (id.startsWith('more:') ? id.slice('more:'.length) : id);
 
 /** Lo que se ve del lienzo y lo que lo tapa, en píxeles del mundo (el origen que se arrastra), no de la ventana. */
 interface LabelAreas {
@@ -335,7 +366,6 @@ const below = (x: number, left: number, width: number, top: number): LabelRect =
   bottom: top + LABEL_HEIGHT,
 });
 
-const zoneText = (block: MapBlock): string => `Zona ${block.code} · ${block.ids.length === 1 ? '1 Ápice' : `${block.ids.length} Ápices`}`;
 const UNLOCATED_TEXT = 'Sin ubicación';
 
 /** Dónde va el rótulo de cada zona, del terreno sin ubicar y de los grupos sin ubicación, y de cada Arco. */
@@ -343,7 +373,8 @@ export interface LabelPlan {
   areas: LabelAreas;
   /** De qué lado va el nombre de cada Ápice elegido, ya contado entre los rótulos para que ninguno lo tape. */
   tags: Map<string, TagPlacement>;
-  zones: Map<string, Placement>;
+  /** El rótulo de cada zona (`placeZoneLabels`); cuáles se dibujan lo decide la zona marcada (`zoneLabelsToDraw`). */
+  zones: Map<string, ZoneLabel>;
   terrain: Placement | null;
   groups: Map<string, Placement>;
   paths: Map<string, ArcLabelBox | null>;
@@ -373,19 +404,39 @@ export function apiceCenters(layout: MapLayout): PathPoint[] {
   return centers;
 }
 
-/** La caja de una celda: lo que los rótulos de zona no pueden tapar. */
-const cellRect = (points: readonly MapVertex[]): LabelRect => ({
-  left: Math.min(...points.map(([x]) => x)),
-  right: Math.max(...points.map(([x]) => x)),
-  top: Math.min(...points.map(([, y]) => y)),
-  bottom: Math.max(...points.map(([, y]) => y)),
-});
+/**
+ * Lo que el rótulo de una zona no pisa: los discos de los Ápices (también los del terreno) y de los «+N», y una de cada
+ * cuatro muestras de cada Arco como un disco de 3 px. Cuentan todos los Arcos menos el borrador, encendidos o apagados, para
+ * que los rótulos no salten al elegir algo.
+ */
+export function labelDiscs(layout: MapLayout, drawn: readonly DrawnPath[]): LabelDisc[] {
+  const discs: LabelDisc[] = [];
+  const add = (cell: MapCell): void => {
+    discs.push({ x: cell.x, y: cell.y, r: cell.disc });
+  };
+  for (const block of layout.blocks) {
+    block.spots.forEach(add);
+    if (block.moreCell !== null) add(block.moreCell);
+  }
+  layout.terrain?.spots.forEach(add);
+  for (const { path, arc } of drawn) {
+    if (path.draft === true) continue;
+    for (const segment of arc.segments)
+      segment.samples.forEach((sample, index) => {
+        if (index % ARC_SAMPLE_STEP === 0) discs.push({ x: sample.x, y: sample.y, r: ARC_SAMPLE_R });
+      });
+  }
+  return discs;
+}
+
+const boxRect = (box: { x: number; y: number; w: number; h: number }): LabelRect => ({ left: box.x, top: box.y, right: box.x + box.w, bottom: box.y + box.h });
 
 /**
- * Coloca todos los rótulos del lienzo (RF-4 (021) · 4.3, D-T30 (021)): primero los de zona, terreno y grupos sin ubicación,
- * que se voltean si no caben (los de zona, tampoco sobre una celda de Ápice o «+N»); luego los de los Arcos, el elegido
- * primero, cada uno en el primer lugar junto a su curva que no tapa un Ápice, otro rótulo, la leyenda ni los controles
- * (`placeArcLabel`). Un Arco sin sitio queda sin rótulo.
+ * Coloca todos los rótulos del lienzo (RF-4 (021) · 4.3, D-T30 (021)): primero los de zona, donde menos pisan
+ * (`placeZoneLabels`, contra los discos, la leyenda y los controles; no dependen de lo elegido ni de la zona marcada, para
+ * no saltar); luego el nombre del Ápice elegido y los de terreno y grupos sin ubicación, que se voltean si no caben; al
+ * final los de los Arcos, el elegido primero, cada uno en el primer lugar junto a su curva que no tapa un Ápice, otro
+ * rótulo, la leyenda ni los controles (`placeArcLabel`). Un Arco sin sitio queda sin rótulo.
  */
 /** @internal Para las pruebas. */
 export function planLabels(
@@ -396,31 +447,20 @@ export function planLabels(
   pressed: readonly PressedApice[] = [],
 ): LabelPlan {
   const taken: LabelRect[] = [];
-  // El nombre del Ápice elegido va primero: es lo que se lee al elegirlo, y los rótulos de zona se voltean o se corren por él.
+  const zones = placeZoneLabels({
+    blocks: layout.blocks,
+    radius: layout.radius,
+    discs: labelDiscs(layout, drawn),
+    blocked: areas.blocked,
+    view: areas.view,
+  });
+  for (const label of zones.values()) if (label.shown) taken.push(boxRect(label));
+  // El nombre del Ápice elegido: los rótulos de terreno, de grupo y de Arco se voltean o se corren por él.
   const tags = new Map<string, TagPlacement>();
   for (const { spot, name } of pressed) {
     const tag = tagPlacement(spot, name, areas);
     tags.set(spot.id, tag);
     taken.push(tag.rect);
-  }
-  const zones = new Map<string, Placement>();
-  // Las celdas de Ápice y los «+N» tampoco se tapan con el rótulo de una zona vecina.
-  const cells: LabelRect[] = [];
-  for (const block of layout.blocks) {
-    for (const spot of block.spots) cells.push(cellRect(spot.points));
-    if (block.moreCell !== null) cells.push(cellRect(block.moreCell.points));
-  }
-  for (const block of layout.blocks) {
-    const width = pathLabelWidth(zoneText(block).length);
-    const bottomEdge = Math.max(...block.outline.map(([, y]) => y));
-    const placement = placeFlipping(
-      { x: block.x, y: block.y },
-      [above(block.label.x, -width / 2, width, block.label.y), below(block.label.x, -width / 2, width, bottomEdge + LABEL_OFFSET)],
-      areas,
-      [...taken, ...cells],
-    );
-    zones.set(block.key, placement);
-    taken.push(placement.rect);
   }
   let terrain: Placement | null = null;
   if (layout.terrain !== null) {
@@ -457,7 +497,7 @@ export function planLabels(
     if (path.draft === true) continue;
     const box = placeArcLabel(arc, pathText(path), { apices, rects: [...taken, ...areas.blocked] }, areas.view);
     paths.set(path.id, box);
-    if (box !== null) taken.push({ left: box.x, top: box.y, right: box.x + box.w, bottom: box.y + box.h });
+    if (box !== null) taken.push(boxRect(box));
   }
   return { areas, tags, zones, terrain, groups, paths };
 }
@@ -502,13 +542,16 @@ interface CellHandlers {
   select(id: string): void;
   register(id: string, element: HTMLButtonElement | null): void;
   focus(id: string, event: SyntheticEvent<HTMLButtonElement>): void;
+  blur(id: string): void;
   key(id: string, event: KeyboardEvent<HTMLButtonElement>): void;
+  /** El puntero entra o sale de la celda: marca su zona (`markedZone`). */
+  enter(id: string): void;
+  leave(id: string): void;
 }
 
 interface CellProps {
   spot: MapSpot;
   apice: ListedApice;
-  radius: number;
   pressed: boolean;
   sketch: boolean;
   /** Apagada: lo que dice (`OFF_BY_FILTER`, `OFF_BY_PICK`) o `undefined` si está encendida. */
@@ -524,19 +567,20 @@ interface CellProps {
   /** De qué lado va su nombre y cuánto puede medir (`tagPlacement`). */
   tagSide: 'right' | 'left';
   tagRoom: number;
-  /** Prefijo único para el recorte de esta celda. */
-  uid: string;
   /** Dónde está el origen de quien la contiene (el terreno sin ubicación). */
   originX: number;
   originY: number;
   handlers: CellHandlers;
 }
 
-/** La celda de un Ápice: su superficie de patrón recortada al hexágono, con contorno de 2 px. */
+/**
+ * La celda de un Ápice (sistema v2): un botón del tamaño de la caja del hexágono con, dentro, el disco de su superficie
+ * (`DiscoSuperficie`, con el eco en (0,3, 0,3) de cada franja) y su contorno de 2 px, la marca de 4 px si está elegido, el
+ * anillo de foco de 3 px (solo con `:focus-visible`) y el hexágono invisible que recibe el puntero.
+ */
 const ApiceCell = memo(function ApiceCell({
   spot,
   apice,
-  radius,
   pressed,
   sketch,
   off,
@@ -545,13 +589,13 @@ const ApiceCell = memo(function ApiceCell({
   tabbable,
   tagSide,
   tagRoom,
-  uid,
   originX,
   originY,
   handlers,
 }: CellProps) {
   const shape = useMemo(() => shapeOf(spot.points), [spot.points]);
-  const clip = `${uid}-${safeId(spot.id)}`;
+  const cx = f1(spot.x);
+  const cy = f1(spot.y);
   const register = useCallback((element: HTMLButtonElement | null) => handlers.register(spot.id, element), [handlers, spot.id]);
   return (
     <button
@@ -573,7 +617,10 @@ const ApiceCell = memo(function ApiceCell({
       }}
       onClick={() => handlers.select(spot.id)}
       onFocus={(event) => handlers.focus(spot.id, event)}
+      onBlur={() => handlers.blur(spot.id)}
       onKeyDown={(event) => handlers.key(spot.id, event)}
+      onPointerEnter={() => handlers.enter(spot.id)}
+      onPointerLeave={() => handlers.leave(spot.id)}
     >
       <svg
         className="game-map__shape"
@@ -581,24 +628,12 @@ const ApiceCell = memo(function ApiceCell({
         aria-hidden="true"
         focusable="false"
       >
-        <defs>
-          <clipPath id={clip}>
-            <polygon points={shape.points} />
-          </clipPath>
-        </defs>
-        {sketch && <polygon className="game-map__ring game-map__ring--sketch" points={grown(spot.points, spot, radius, RING_SKETCH)} />}
-        <g clipPath={`url(#${clip})`}>
-          <SuperficieStripes
-            axes={apice.axes}
-            status={apice.status}
-            x={shape.x}
-            y={shape.y}
-            width={shape.width}
-            height={shape.height}
-            scale={PATTERN_SCALE}
-          />
-        </g>
-        <polygon className="game-map__hex" points={shape.points} />
+        {sketch && <circle className="game-map__ring game-map__ring--sketch" cx={cx} cy={cy} r={f1(spot.disc + SKETCH_GAP)} />}
+        <DiscoSuperficie axes={apice.axes} status={apice.status} cx={spot.x} cy={spot.y} r={spot.disc} grosor={0} apagado={off !== undefined} />
+        <circle className="game-map__disc" cx={cx} cy={cy} r={f1(spot.disc - 1)} />
+        {pressed && <circle className="game-map__mark" cx={cx} cy={cy} r={f1(spot.disc - 2)} />}
+        <circle className="game-map__focus-ring" cx={cx} cy={cy} r={f1(spot.disc + MAP_CELL.focusGap)} />
+        <polygon className="game-map__hit" points={shape.points} />
       </svg>
       <span
         className="game-map__tag"
@@ -622,31 +657,16 @@ const offAttributes = (text: string | undefined): Record<string, string | undefi
 /** El glifo del eje del rótulo del Arco, en píxeles. */
 const PATH_GLYPH = 14;
 
-/** Los vértices de la celda que muestra a `id` en este nivel: la suya, la del «+N» de su zona o la de su grupo. */
-function cellOfApice(layout: MapLayout, id: string): readonly MapVertex[] | null {
+/** La celda que muestra a `id` en este nivel: la suya, la del «+N» de su zona o la de su grupo. */
+function cellOfApice(layout: MapLayout, id: string): MapCell | null {
   for (const block of layout.blocks) {
     const spot = block.spots.find((candidate) => candidate.id === id);
-    if (spot !== undefined) return spot.points;
-    if (block.moreCell !== null && block.ids.includes(id)) return block.moreCell.points;
+    if (spot !== undefined) return spot;
+    if (block.moreCell !== null && block.ids.includes(id)) return block.moreCell;
   }
   const loose = layout.terrain?.spots.find((candidate) => candidate.id === id);
-  if (loose !== undefined) return loose.points;
-  return layout.groups.find((item) => item.ids.includes(id))?.points ?? null;
-}
-
-/**
- * Dónde se apoya la línea de llamada del Ápice elegido: dentro de su hexágono, cerca del borde que mira a la columna (la
- * izquierda), a `ANCHOR_REACH` del camino entre el centro y ese borde. Así el disco queda sobre la celda sin tapar el número
- * de un grupo o del «+N», que van al centro.
- */
-const ANCHOR_REACH = 0.72;
-function cellAnchor(points: readonly MapVertex[]): PathPoint {
-  const cx = points.reduce((sum, [x]) => sum + x, 0) / points.length;
-  const cy = points.reduce((sum, [, y]) => sum + y, 0) / points.length;
-  const left = Math.min(...points.map(([x]) => x));
-  const side = points.filter(([x]) => x <= left + 0.5);
-  const sy = side.reduce((sum, [, y]) => sum + y, 0) / side.length;
-  return { x: cx + (left - cx) * ANCHOR_REACH, y: cy + (sy - cy) * ANCHOR_REACH };
+  if (loose !== undefined) return loose;
+  return layout.groups.find((item) => item.ids.includes(id)) ?? null;
 }
 
 /**
@@ -681,16 +701,28 @@ export function GameMap({
   onLevelChange,
   hideZoomControls = false,
   startClose = false,
+  cellRadius,
 }: Props) {
   const ref = useRef<HTMLElement>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const titleId = useId();
-  const uid = useId().replace(/[^\w-]/g, '');
+  const screenRadius = useCellRadius();
+  /** R de la celda (RF-4 (021) · 4.3): el pedido o el de la pantalla. */
+  const radius = cellRadius ?? screenRadius;
   const [viewport, setViewport] = useState<MapViewport>(FALLBACK_VIEWPORT);
   const [custom, setCustom] = useState<{ key: string; frame: MapFrame } | null>(null);
+  // Al cruzar el corte del teléfono (cambia R) vuelve el encuadre inicial, también si después R vuelve a ser el de antes.
+  const [customRadius, setCustomRadius] = useState(radius);
+  if (customRadius !== radius) {
+    setCustomRadius(radius);
+    setCustom(null);
+  }
   const [focusId, setFocusId] = useState<string | null>(null);
   const [moreKey, setMoreKey] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  /** La celda bajo el puntero y la enfocada con el teclado (o la zona de su «+N»): marcan su zona (`markedZone`). */
+  const [pointerId, setPointerId] = useState<string | null>(null);
+  const [keyboardId, setKeyboardId] = useState<string | null>(null);
   /** Arrastre en curso: dónde empezó el puntero y dónde estaba el mapa. */
   const drag = useRef<{
     pointerId: number;
@@ -709,6 +741,8 @@ export function GameMap({
   const shown = useMemo(() => items.slice(0, MAP_LIMIT), [items]);
   const byId = useMemo(() => new Map(shown.map((apice) => [apice.id, apice])), [shown]);
   const idsKey = useMemo(() => shown.map((apice) => apice.id).join('\n'), [shown]);
+  /** Lo que la persona mueve vale con el mismo conjunto y el mismo R: al cruzar el corte del teléfono vuelve el encuadre inicial. */
+  const frameKey = `${radius}\n${idsKey}`;
 
   useLayoutEffect(() => {
     const element = ref.current;
@@ -727,31 +761,34 @@ export function GameMap({
 
   // RF-7 (021) · 7.4: el encuadre inicial; lo que la persona mueve vale mientras el conjunto de Ápices sea el mismo.
   const home = useMemo(
-    () => (startClose ? frameOn(shown, shown.map((apice) => apice.id), viewport) : frameMap(shown, viewport)),
-    [shown, viewport, startClose],
+    () =>
+      startClose
+        ? frameOn(shown, shown.map((apice) => apice.id), viewport, undefined, radius)
+        : frameMap(shown, viewport, undefined, radius),
+    [shown, viewport, startClose, radius],
   );
   /** La escala del nivel más lejano cuando hubo que alejarlo para que cupiera todo. */
   const farScale = home.level === 2 ? home.scale : undefined;
   /** El encuadre llevado a `wanted` (`frameAtLevel`): el mismo centro, pero nunca una ventana vacía; con un Ápice elegido, centrado en él. */
-  const atLevel = (base: MapFrame, wanted: MapLevel): MapFrame => frameAtLevel(shown, base, wanted, viewport, selectedId, farScale);
+  const atLevel = (base: MapFrame, wanted: MapLevel): MapFrame => frameAtLevel(shown, base, wanted, viewport, selectedId, farScale, radius);
   // Con `level` desde fuera manda la página: el encuadre guardado se lleva a ese nivel.
-  const rawFrame = custom !== null && custom.key === idsKey ? custom.frame : home;
+  const rawFrame = custom !== null && custom.key === frameKey ? custom.frame : home;
   const frame = useMemo(
-    () => (level === undefined ? rawFrame : frameAtLevel(shown, rawFrame, level, viewport, selectedId, farScale)),
+    () => (level === undefined ? rawFrame : frameAtLevel(shown, rawFrame, level, viewport, selectedId, farScale, radius)),
     // `selectedId` solo cuenta al cambiar de nivel; no se recentra cada vez que se elige otro Ápice.
-    [rawFrame, level, shown, viewport, farScale],
+    [rawFrame, level, shown, viewport, farScale, radius],
   );
-  const layout = useMemo(() => layoutMap(shown, frame.level, frame.scale), [shown, frame.level, frame.scale]);
+  const layout = useMemo(() => layoutMap(shown, frame.level, frame.scale, radius), [shown, frame.level, frame.scale, radius]);
 
   const move = (next: (current: MapFrame) => MapFrame) =>
     setCustom((current) => {
-      const base = current !== null && current.key === idsKey ? current.frame : home;
-      return { key: idsKey, frame: next(level === undefined ? base : atLevel(base, level)) };
+      const base = current !== null && current.key === frameKey ? current.frame : home;
+      return { key: frameKey, frame: next(level === undefined ? base : atLevel(base, level)) };
     });
 
   /** Pone el encuadre que el mapa calculó (acercar un grupo, encuadrar una Acción Común) y avisa si cambió el nivel. */
   const place = (next: MapFrame) => {
-    setCustom({ key: idsKey, frame: next });
+    setCustom({ key: frameKey, frame: next });
     if (next.level !== frame.level) onLevelChange?.(next.level);
   };
 
@@ -759,7 +796,7 @@ export function GameMap({
   const zoom = (step: 1 | -1) => {
     const wanted = clampLevel(frame.level + step);
     if (wanted === frame.level) return;
-    if (level === undefined) setCustom({ key: idsKey, frame: atLevel(frame, wanted) });
+    if (level === undefined) setCustom({ key: frameKey, frame: atLevel(frame, wanted) });
     onLevelChange?.(wanted);
   };
 
@@ -769,21 +806,9 @@ export function GameMap({
     if (home.level !== frame.level) onLevelChange?.(home.level);
   };
 
-  // La trama (RF-4 (021) · 4.1, «E3 · Celda»): solo las siete celdas de cada zona del nivel cercano; los niveles alejados no
-  // llevan. Se rehace al cambiar de nivel, de ventana o de casilla, no en cada píxel de arrastre.
-  const snapX = Math.round(frame.x / TESSELLATION_SNAP);
-  const snapY = Math.round(frame.y / TESSELLATION_SNAP);
-  const tessellation = useMemo(
-    () =>
-      zonesTessellationPath(layout, {
-        // El área es su centro y su tamaño, no su esquina.
-        x: snapX * TESSELLATION_SNAP,
-        y: snapY * TESSELLATION_SNAP,
-        width: viewport.width + 2 * TESSELLATION_SNAP,
-        height: viewport.height + 2 * TESSELLATION_SNAP,
-      }),
-    [layout, snapX, snapY, viewport],
-  );
+  // La trama (RF-4 (021) · 4.1, sistema v2): un punto por cada celda vacía de las zonas del nivel cercano; los niveles
+  // alejados no llevan.
+  const dots = useMemo(() => zoneDots(layout), [layout]);
 
   /** Las Acciones Comunes con al menos dos puntos a la vista, cada una con su Arco (RF-18 (021) · 18.7). */
   const drawn = useMemo<DrawnPath[]>(() => {
@@ -833,6 +858,16 @@ export function GameMap({
     [drawn, byId, chosen, pickedPath, selectedPathId, dimmed, marked],
   );
   const offPaths = useMemo(() => new Set(arcItems.filter((item) => item.off).map((item) => item.id)), [arcItems]);
+
+  // La zona marcada (sistema v2, decisión de MangleRojo del 25-11-2026): la del Ápice elegido, o la de la celda bajo el
+  // puntero (no al arrastrar) o enfocada con el teclado; con una Acción Común elegida o en «Conectar», ninguna.
+  const inkZone = markedZone(layout, {
+    selected: chosen,
+    pointer: dragging ? null : pointerId,
+    keyboard: keyboardId,
+    suppressed: pickedPath !== undefined || marked.length > 0,
+  });
+  const inkBlock = inkZone === null ? undefined : layout.blocks.find((block) => block.key === inkZone);
 
   const offsetX = Math.round(viewport.width / 2 - frame.x);
   const offsetY = Math.round(viewport.height / 2 - frame.y);
@@ -897,7 +932,7 @@ export function GameMap({
 
   const chooseGroup = (group: MapGroup) => {
     pendingFocus.current = new Set(group.ids);
-    place(frameOn(shown, group.ids, viewport));
+    place(frameOn(shown, group.ids, viewport, undefined, radius));
   };
 
   /** Si el lugar enfocado con el teclado queda fuera de la ventana, el mapa se centra en él. */
@@ -940,7 +975,7 @@ export function GameMap({
     if (framed.current === selectedId || !byId.has(selectedId)) return;
     framed.current = selectedId;
     if (spots.some((spot) => spot.id === selectedId)) follow(selectedId);
-    else place(frameOn(shown, [selectedId], viewport));
+    else place(frameOn(shown, [selectedId], viewport, undefined, radius));
   });
 
   /** La ventana medida ahora mismo: en el primer cuadro el estado todavía trae la de respaldo (RF-4 (024)). */
@@ -968,7 +1003,7 @@ export function GameMap({
     if (selectedId !== null) return;
     const ids = path.apiceIds.filter((id) => byId.has(id));
     if (ids.length === 0) return; // sin Ápices a la vista, el mapa queda en el encuadre inicial (RF-18 (021) · 18.7)
-    place(frameFit(shown, ids, measuredViewport(), undefined, ids.length > 1 ? distinctStops(ids) : undefined));
+    place(frameFit(shown, ids, measuredViewport(), undefined, ids.length > 1 ? distinctStops(ids) : undefined, 0, radius));
   });
 
   // RF-3 (024), D-T3 (024): el recorrido lleva el mapa a lo que cada paso señala. Con varios Ápices (una Acción Común) se
@@ -981,49 +1016,54 @@ export function GameMap({
     const ids = focus.ids.filter((id) => byId.has(id));
     if (ids.length === 0) return;
     const routeDrawn = ids.length > 1 ? (candidate: MapLayout) => pathPoints(candidate, ids).length > 0 : undefined;
-    place(frameFit(shown, ids, measuredViewport(), undefined, routeDrawn, focus.reserve?.() ?? 0));
+    place(frameFit(shown, ids, measuredViewport(), undefined, routeDrawn, focus.reserve?.() ?? 0, radius));
   });
 
-  // Dónde cae lo elegido, en el lienzo: la celda del Ápice elegido, o el medio del Arco de la Acción Común elegida.
-  const anchorWorld = useMemo<PathPoint | null>(() => {
+  // Dónde cae lo elegido, en el lienzo: el disco del Ápice elegido (centro y radio), o el medio del Arco de la Acción Común
+  // elegida, con radio 0.
+  const anchorWorld = useMemo<MapAnchor | null>(() => {
     if (chosen !== null) {
-      const points = cellOfApice(layout, chosen);
-      return points === null ? null : cellAnchor(points);
+      const cell = cellOfApice(layout, chosen);
+      return cell === null ? null : { x: cell.x, y: cell.y, r: cell.disc };
     }
     if (pickedPath === undefined) return null;
     const arc = drawn.find(({ path }) => path.id === pickedPath.id)?.arc;
     const samples = arc?.segments.flatMap((segment) => segment.samples) ?? [];
-    return samples[Math.floor((samples.length - 1) / 2)] ?? null;
+    const middle = samples[Math.floor((samples.length - 1) / 2)];
+    return middle === undefined ? null : { x: middle.x, y: middle.y, r: 0 };
   }, [layout, drawn, chosen, pickedPath]);
 
   // `onAnchor`: tras cada cambio de encuadre, arrastre o cambio de tamaño de la ventana, una vez por cuadro y solo si el punto
   // se movió más de medio píxel. Fuera de la ventana del mapa, o sin elección, es `null`.
   const anchorNow = useRef(onAnchor);
   anchorNow.current = onAnchor;
-  const anchored = useRef<{ x: number; y: number } | null>(null);
+  const anchored = useRef<MapAnchor | null>(null);
   const wantsAnchor = onAnchor !== undefined;
   const anchorX = anchorWorld?.x;
   const anchorY = anchorWorld?.y;
+  const anchorR = anchorWorld?.r ?? 0;
   useEffect(() => {
     if (!wantsAnchor) return undefined;
     let frameId = 0;
     const measure = () => {
       frameId = 0;
       const element = ref.current;
-      let next: { x: number; y: number } | null = null;
+      let next: MapAnchor | null = null;
       if (element !== null && anchorX !== undefined && anchorY !== undefined) {
         const x = anchorX + offsetX;
         const y = anchorY + offsetY;
         if (x >= 0 && x <= viewport.width && y >= 0 && y <= viewport.height) {
           const box = element.getBoundingClientRect();
-          next = { x: box.left + element.clientLeft + x, y: box.top + element.clientTop + y };
+          next = { x: box.left + element.clientLeft + x, y: box.top + element.clientTop + y, r: anchorR };
         }
       }
       const last = anchored.current;
       const same =
         next === null || last === null
           ? next === last
-          : Math.abs(next.x - last.x) <= ANCHOR_EPSILON && Math.abs(next.y - last.y) <= ANCHOR_EPSILON;
+          : Math.abs(next.x - last.x) <= ANCHOR_EPSILON &&
+            Math.abs(next.y - last.y) <= ANCHOR_EPSILON &&
+            Math.abs(next.r - last.r) <= ANCHOR_EPSILON;
       if (same) return;
       anchored.current = next;
       anchorNow.current?.(next);
@@ -1039,7 +1079,7 @@ export function GameMap({
       window.removeEventListener('resize', schedule);
       window.removeEventListener('scroll', schedule, true);
     };
-  }, [wantsAnchor, anchorX, anchorY, offsetX, offsetY, viewport]);
+  }, [wantsAnchor, anchorX, anchorY, anchorR, offsetX, offsetY, viewport]);
 
   /** Las celdas de Ápice piden esto al lienzo; no cambia, y lo último que saben lo leen de `latest`. */
   const handlers = useMemo<CellHandlers>(
@@ -1051,8 +1091,16 @@ export function GameMap({
       },
       focus: (id, event) => {
         setFocusId(id);
-        if (focusFromKeyboard(event.currentTarget)) latest.current.follow(id);
+        const keyboard = focusFromKeyboard(event.currentTarget);
+        setKeyboardId(keyboard ? zoneIdOf(id) : null);
+        if (keyboard) latest.current.follow(id);
       },
+      blur: (id) => setKeyboardId((current) => (current === zoneIdOf(id) ? null : current)),
+      enter: (id) => {
+        // Al arrastrar, el puntero no marca zonas.
+        if (drag.current?.moved !== true) setPointerId(id);
+      },
+      leave: (id) => setPointerId((current) => (current === id ? null : current)),
       key: (id, event) => {
         if (!event.key.startsWith('Arrow')) return;
         event.preventDefault();
@@ -1068,6 +1116,7 @@ export function GameMap({
     ref: (element: HTMLButtonElement | null) => handlers.register(id, element),
     tabIndex: id === tabStop ? 0 : -1,
     onFocus: (event: SyntheticEvent<HTMLButtonElement>) => handlers.focus(id, event),
+    onBlur: () => handlers.blur(id),
     onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => handlers.key(id, event),
   });
 
@@ -1155,7 +1204,6 @@ export function GameMap({
         key={spot.id}
         spot={spot}
         apice={apice}
-        radius={layout.radius}
         pressed={apice.id === selectedId || chosenIds?.has(apice.id) === true}
         sketch={apice.id === sketchId}
         off={offOf(apice.id)}
@@ -1164,7 +1212,6 @@ export function GameMap({
         tabbable={spot.id === tabStop}
         tagSide={tag.side}
         tagRoom={tag.room}
-        uid={uid}
         originX={originX}
         originY={originY}
         handlers={handlers}
@@ -1172,15 +1219,22 @@ export function GameMap({
     );
   };
 
-  /** Una celda de tinta con su texto: el «+N» de una zona y el grupo de un nivel alejado. */
+  /** El tamaño del número del «+N» y de los grupos: máx(14, 20 R / 46) (`discoMas` del sistema). */
+  const inkSize = Math.max(14, (20 * layout.radius) / MAP_CELL.radius);
+
+  /**
+   * Un disco de papel con su número (`DiscoMas`): el «+N» de una zona y el grupo de un nivel alejado. Como la celda de un
+   * Ápice, lleva el anillo de foco y el hexágono invisible que recibe el puntero. `zoneKey` marca su zona al apuntarlo.
+   */
   const inkCell = (
-    place: { x: number; y: number; points: readonly MapVertex[] },
+    place: MapCell,
     className: string,
     id: string,
     label: string,
     onClick: () => void,
     text: string,
     extra: Record<string, string | undefined> = {},
+    zoneKey?: string,
   ) => {
     const shape = shapeOf(place.points);
     return (
@@ -1195,6 +1249,9 @@ export function GameMap({
           height: shape.height,
         }}
         onClick={onClick}
+        {...(zoneKey === undefined
+          ? {}
+          : { onPointerEnter: () => handlers.enter(zoneKey), onPointerLeave: () => handlers.leave(zoneKey) })}
         {...extra}
         {...spotProps(id)}
       >
@@ -1204,9 +1261,10 @@ export function GameMap({
           aria-hidden="true"
           focusable="false"
         >
-          <polygon className="game-map__hex game-map__hex--ink" points={shape.points} />
+          <DiscoMas cx={place.x} cy={place.y} r={place.disc} texto={text} tam={inkSize} />
+          <circle className="game-map__focus-ring" cx={f1(place.x)} cy={f1(place.y)} r={f1(place.disc + MAP_CELL.focusGap)} />
+          <polygon className="game-map__hit" points={shape.points} />
         </svg>
-        <span className="game-map__count">{text}</span>
       </button>
     );
   };
@@ -1227,6 +1285,7 @@ export function GameMap({
         'aria-haspopup': 'dialog',
         ...offAttributes(offOfAll(hidden.length > 0 ? hidden : block.ids)),
       },
+      block.key,
     );
   };
 
@@ -1276,6 +1335,16 @@ export function GameMap({
   );
 
   const { terrain } = layout;
+  // Los nombres que se ven ahora (el del elegido y el del Ápice bajo el puntero o con el foco del teclado) esconden el rótulo
+  // de zona no marcada que pisarían, sin moverlo.
+  const shownNames: LabelRect[] = [...plan.tags.values()].map((tag) => tag.rect);
+  for (const id of new Set([dragging ? null : pointerId, keyboardId])) {
+    if (id === null || id === selectedId) continue;
+    const spot = layout.blocks.flatMap((block) => block.spots).find((candidate) => candidate.id === id);
+    const apice = byId.get(id);
+    if (spot !== undefined && apice !== undefined) shownNames.push(tagPlacement(spot, apice.name, plan.areas).rect);
+  }
+  const zoneLabels = zoneLabelsToDraw(plan.zones, inkZone, shownNames);
   const openBlock = moreKey === null ? null : (layout.blocks.find((block) => block.key === moreKey) ?? null);
 
   return (
@@ -1311,35 +1380,34 @@ export function GameMap({
         }}
       >
         <div key={frame.level} className="game-map__world" style={{ transform: `translate(${offsetX}px, ${offsetY}px)` }}>
-          <svg className="game-map__ground" width="1" height="1" aria-hidden="true" focusable="false">
-            <path className="game-map__tessellation" d={tessellation} />
-          </svg>
-          {/* El borde de zona va encima de las celdas (que son botones HTML) para verse entero, como en el sistema. */}
-          <svg className="game-map__ground game-map__outlines" width="1" height="1" aria-hidden="true" focusable="false">
-            {layout.blocks.map((block) => (
-              <polygon key={block.key} className="game-map__zone-outline" points={pointsText(block.outline)} />
+          {/* 1. El campo: los puntos de la trama y los anillos de zona en `trama`; el de la zona marcada, al final y en tinta. */}
+          <svg className="game-map__ground game-map__field" width="1" height="1" aria-hidden="true" focusable="false">
+            {dots.map((dot, index) => (
+              <circle key={index} className="game-map__dot" cx={f1(dot.x)} cy={f1(dot.y)} r={dot.r} />
             ))}
+            {layout.blocks.map((block) => (
+              <circle key={block.key} className="game-map__zone-ring" cx={f1(block.x)} cy={f1(block.y)} r={f1(block.ring)} />
+            ))}
+            {inkBlock !== undefined && (
+              <circle
+                key={`marcada:${inkBlock.key}`}
+                className="game-map__zone-ring"
+                data-marked="true"
+                cx={f1(inkBlock.x)}
+                cy={f1(inkBlock.y)}
+                r={f1(inkBlock.ring)}
+              />
+            )}
           </svg>
-          {/* Los Arcos apagados (en `trama`) van bajo los Ápices, antes que las celdas en el documento. */}
+          {/* 2. Los Arcos apagados (en `trama`) van bajo los Ápices, antes que las celdas en el documento. */}
           <ArcLayer arcs={arcItems} layer="off" />
-          {layout.blocks.map((block) => {
-            const placed = plan.zones.get(block.key);
-            return (
-              <div key={block.key} role="group" aria-label={`Zona ${block.code}`} className="game-map__zone">
-                {placed !== undefined && (
-                  <span
-                    className="game-map__label game-map__label--zone"
-                    data-side={placed.flipped ? 'below' : undefined}
-                    style={anchorStyle(placed.rect, true, !placed.flipped)}
-                  >
-                    {zoneText(block)}
-                  </span>
-                )}
-                {block.spots.map((spot) => cell(spot))}
-                {more(block)}
-              </div>
-            );
-          })}
+          {/* 3. Las celdas. El rótulo de la zona va en su capa (4); el grupo lleva su texto como nombre. */}
+          {layout.blocks.map((block) => (
+            <div key={block.key} role="group" aria-label={zoneText(block)} className="game-map__zone">
+              {block.spots.map((spot) => cell(spot))}
+              {more(block)}
+            </div>
+          ))}
           {terrain !== null && (
             <div
               role="group"
@@ -1365,7 +1433,21 @@ export function GameMap({
             </span>
           )}
           {layout.groups.map(group)}
-          {/* Los Arcos vivos van sobre el borde y las celdas (sus discos caen dentro de ellas) y bajo los rótulos y la celda apuntada. */}
+          {/* 4. Los rótulos de zona, sobre las celdas: los que se ven solos y, siempre y al final, el de la zona marcada. */}
+          <svg className="game-map__ground game-map__zone-labels" width="1" height="1" aria-hidden="true" focusable="false">
+            {zoneLabels.map((label) => (
+              <text
+                key={label.key}
+                className="game-map__zone-label"
+                data-marked={label.key === inkZone ? 'true' : undefined}
+                x={f1(label.textX)}
+                y={f1(label.textY)}
+              >
+                {label.text}
+              </text>
+            ))}
+          </svg>
+          {/* 5. Los Arcos vivos van sobre las celdas (sus discos caen dentro de ellas) y bajo los rótulos de Arco y la celda apuntada. */}
           <ArcLayer arcs={arcItems} layer="live" />
           {drawn.map(({ path }) => {
             const label = plan.paths.get(path.id);
@@ -1433,7 +1515,7 @@ export function GameMap({
                       onSelect(id);
                     }}
                   >
-                    <CeldaSuperficie axes={apice.axes} status={apice.status} ancho={48} grosor={2} />
+                    <CeldaSuperficie axes={apice.axes} status={apice.status} ancho={DIALOG_DISC} grosor={2} />
                     <span className="game-map__entry-name">{apice.name}</span>
                   </button>
                 </li>

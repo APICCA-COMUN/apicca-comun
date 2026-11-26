@@ -217,8 +217,3 @@ export function glyph(key: AxisKey, cx: number, cy: number, s: number, mode: Gly
   const strokeWidth = Number(f1(Math.max(1.3, s * 0.17)));
   return mode === 'mitad' ? { d: polygon(pts), strokeWidth, half: polygon(cutY(pts, cy)) } : { d: polygon(pts), strokeWidth };
 }
-
-/** Los seis vértices de un hexágono plano arriba de radio r, como el teselado del sistema. */
-export function hexVertices(x: number, y: number, r: number): Point[] {
-  return Array.from({ length: 6 }, (_, k) => [x + r * Math.cos((Math.PI / 3) * k), y + r * Math.sin((Math.PI / 3) * k)] as const);
-}
