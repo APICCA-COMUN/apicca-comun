@@ -92,7 +92,7 @@ function setup(session: SessionState, data: Data = {}, extra: { authorSuspended?
   const loaded = data.amendment === undefined ? base() : data.amendment;
   const amendment = loaded === null || extra.authorSuspended === undefined ? loaded : { ...loaded, authorSuspended: extra.authorSuspended };
   const order: string[] = [];
-  const commentOptions: Array<{ includeArchived?: boolean } | undefined> = [];
+  const commentOptions: Array<{ includeArchived?: boolean; ownArchivedUid?: string } | undefined> = [];
   const source = {
     onAmendment: (_id: string, cb: (a: Amendment | null) => void) => {
       order.push('read');
@@ -100,7 +100,7 @@ function setup(session: SessionState, data: Data = {}, extra: { authorSuspended?
       return () => {};
     },
     onRevisions: (_id: string, cb: (r: AmendmentRevision[]) => void) => (cb(data.revisions ?? [revision]), () => {}),
-    onComments: (_id: string, cb: (c: AmendmentComment[]) => void, _onError?: () => void, options?: { includeArchived?: boolean }) => {
+    onComments: (_id: string, cb: (c: AmendmentComment[]) => void, _onError?: () => void, options?: { includeArchived?: boolean; ownArchivedUid?: string }) => {
       commentOptions.push(options);
       cb(data.comments ?? []);
       return () => {};
@@ -416,11 +416,19 @@ describe('AmendmentView', () => {
   it('Sin spec (análisis de seguridad del 29-11-2026), RF-9 (004) · 9.2: solo Facilitación pide los comentarios archivados; las demás cuentas, solo los visibles', async () => {
     const miembro = setup(ana);
     await screen.findByRole('heading', { level: 1, name: 'Cambiar principios' });
-    expect(miembro.commentOptions).toEqual([{ includeArchived: false }]);
+    expect(miembro.commentOptions).toEqual([{ includeArchived: false, ownArchivedUid: 'u-ana' }]);
     cleanup();
     const facilita = setup(fabi);
     await screen.findByRole('heading', { level: 1, name: 'Cambiar principios' });
     expect(facilita.commentOptions).toEqual([{ includeArchived: true }]);
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-9 (004) · 9.2: la autora ve su comentario archivado con el mismo aviso que Facilitación', async () => {
+    const archived: AmendmentComment = { ...comment('c7', 'u-ana'), archived: true, archivedBy: 'u-fabi', archivedByUsername: 'fabi', archivedAt: T0 };
+    setup(ana, { comments: [comment('c1', 'u-bea'), archived] });
+    await screen.findByRole('heading', { level: 1, name: 'Cambiar principios' });
+    expect(screen.getByText('Comentario archivado por fabi.')).toBeTruthy();
+    expect(screen.getByText('Comentario c1')).toBeTruthy();
   });
 
   it('RF-9 (004) · 9.2: dos confirmaciones seguidas al archivar llaman a archiveComment una sola vez', async () => {

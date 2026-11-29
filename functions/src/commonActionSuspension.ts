@@ -3,15 +3,16 @@
 // lo deshace. Las lecturas van antes que las escrituras, como pide la transacción de `suspendAccount`.
 import { FieldValue, type DocumentReference, type DocumentSnapshot, type Query, type QuerySnapshot, type Transaction } from 'firebase-admin/firestore';
 import { isListed, type CommonActionDoc } from '../../shared/domain/commonActions';
+import type { WriteUnit } from './chunkedWrites';
 import type { Ctx } from './context';
 
-/** Una transacción o un lote: los dos actualizan un documento con sus campos. */
-interface Writer {
-  update(ref: DocumentReference, data: Record<string, unknown>): unknown;
-}
-
 export interface ActionSuspensionPlan {
-  apply(writer: Writer): void;
+  /**
+   * Una unidad por Acción Común afectada: su participación (si cambia) y su propio documento, que no se parten entre lotes. Sin tope:
+   * una cuenta puede sumarse a muchas Acciones Comunes, así que quien llama reparte las unidades entre su transacción o lote y
+   * lotes posteriores con `splitByBudget` (Sin spec, análisis de seguridad del 29-11-2026).
+   */
+  units: WriteUnit[];
 }
 
 interface Reader {
@@ -24,23 +25,27 @@ async function plan(ctx: Ctx, uid: string, suspended: boolean, read: Reader): Pr
   const joined = await read.query(actions.where('participantUids', 'array-contains', uid));
   const authored = await read.query(actions.where('authorUid', '==', uid));
   const participants = await Promise.all(joined.docs.map((doc) => read.doc(doc.ref.collection('participants').doc(uid))));
-  return {
+  const changes = new Map<string, { participant: DocumentReference | null; fields: Record<string, unknown> }>();
+  const change = (path: string) => changes.get(path) ?? changes.set(path, { participant: null, fields: {} }).get(path)!;
+  joined.docs.forEach((doc, index) => {
+    const entry = participants[index];
+    if (entry === undefined || !entry.exists || entry.get('suspended') === suspended) return;
+    const found = change(doc.ref.path);
+    found.participant = entry.ref;
+    found.fields['participantCount'] = FieldValue.increment(suspended ? -1 : 1);
+  });
+  for (const doc of authored.docs) {
+    const data = doc.data() as CommonActionDoc;
+    Object.assign(change(doc.ref.path).fields, { authorSuspended: suspended, isListed: isListed({ ...data, authorSuspended: suspended }) });
+  }
+  const units = [...changes].map(([path, { participant, fields }]): WriteUnit => ({
+    size: participant === null ? 1 : 2,
     apply(writer) {
-      const changes = new Map<string, Record<string, unknown>>();
-      const change = (path: string) => changes.get(path) ?? changes.set(path, {}).get(path)!;
-      joined.docs.forEach((doc, index) => {
-        const entry = participants[index];
-        if (entry === undefined || !entry.exists || entry.get('suspended') === suspended) return;
-        writer.update(entry.ref, { suspended });
-        change(doc.ref.path)['participantCount'] = FieldValue.increment(suspended ? -1 : 1);
-      });
-      for (const doc of authored.docs) {
-        const data = doc.data() as CommonActionDoc;
-        Object.assign(change(doc.ref.path), { authorSuspended: suspended, isListed: isListed({ ...data, authorSuspended: suspended }) });
-      }
-      for (const [path, fields] of changes) writer.update(ctx.db.doc(path), fields);
+      if (participant !== null) writer.update(participant, { suspended });
+      writer.update(ctx.db.doc(path), fields);
     },
-  };
+  }));
+  return { units };
 }
 
 /** Dentro de la transacción de `suspendAccount`. */

@@ -17,6 +17,8 @@ import {
 import {
   closedAmendmentsQuery,
   commentsQuery,
+  objectionsQuery,
+  ownArchivedCommentsQuery,
   openAmendmentsQuery,
   type Amendment,
   type AmendmentKind,
@@ -28,6 +30,7 @@ import {
   type Stance,
 } from '../../../shared/domain/constitution';
 import type { QueryShape } from '../../../shared/domain/discovery';
+import { LIMITS } from '../../../shared/domain/limits';
 import { firebase } from '../firebase';
 import { bool, msOr, num, numOrNull, text, textOrNull, toMs, type DocLike, type Unsubscribe } from './read';
 
@@ -77,11 +80,17 @@ export interface AmendmentsSource {
   /**
    * En orden de llegada. Los archivados solo los leen su autora y Facilitación (RF-9 (004) · 9.2): sin `includeArchived` se
    * piden solo los visibles; con él (Facilitación), todos, los archivados marcados. Las reglas no filtran: pedir todos
-   * sin ser Facilitación hace fallar la consulta entera.
+   * sin ser Facilitación hace fallar la consulta entera. Sin `includeArchived`, `ownArchivedUid` suma una segunda consulta con los
+   * archivados de esa cuenta (`authorUid == uid`), unidos a los visibles en orden de `createdAt`.
    */
-  onComments(id: string, callback: (comments: AmendmentComment[]) => void, onError?: () => void, options?: { includeArchived?: boolean }): Unsubscribe;
+  onComments(
+    id: string,
+    callback: (comments: AmendmentComment[]) => void,
+    onError?: () => void,
+    options?: { includeArchived?: boolean; ownArchivedUid?: string },
+  ): Unsubscribe;
   onStances(id: string, callback: (stances: Stance[]) => void, onError?: () => void): Unsubscribe;
-  /** En orden de apertura. */
+  /** En orden de apertura; con tope: las `LIMITS.objectionsRead` más recientes. */
   onObjections(id: string, callback: (objections: Objection[]) => void, onError?: () => void): Unsubscribe;
 }
 
@@ -199,16 +208,53 @@ export function createAmendmentsSource(db: Firestore): AmendmentsSource {
     onRevisions: (id, callback, onError) =>
       onSnapshot(query(sub(id, 'revisions'), orderBy('revisionNo', 'desc')), (s) => callback(s.docs.map(readRevision)), () => onError?.()),
     onComments: (id, callback, onError, options) => {
-      const shape = commentsQuery({ includeArchived: options?.includeArchived === true });
+      const run = (shape: QueryShape) =>
+        query(sub(id, 'comments'), ...shape.conditions.map((c) => where(c.field, c.op, c.value)), orderBy(shape.orderBy.field, shape.orderBy.direction));
+      const includeArchived = options?.includeArchived === true;
+      const ownUid = includeArchived ? undefined : options?.ownArchivedUid;
+      if (ownUid === undefined) {
+        return onSnapshot(run(commentsQuery({ includeArchived })), (s) => callback(s.docs.map(readComment)), () => onError?.());
+      }
+      // Sin spec (análisis de seguridad del 29-11-2026): los visibles y, aparte, los archivados de su autora; se unen por `createdAt`.
+      let visible: AmendmentComment[] | null = null;
+      let own: AmendmentComment[] = [];
+      const emit = () => {
+        if (visible === null) return;
+        const byId = new Map<string, AmendmentComment>();
+        for (const comment of [...visible, ...own]) byId.set(comment.id, comment);
+        callback([...byId.values()].sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)));
+      };
+      const stopVisible = onSnapshot(
+        run(commentsQuery({ includeArchived: false })),
+        (s) => {
+          visible = s.docs.map(readComment);
+          emit();
+        },
+        () => onError?.(),
+      );
+      const stopOwn = onSnapshot(
+        run(ownArchivedCommentsQuery(ownUid)),
+        (s) => {
+          own = s.docs.map(readComment);
+          emit();
+        },
+        () => onError?.(),
+      );
+      return () => {
+        stopVisible();
+        stopOwn();
+      };
+    },
+    onStances: (id, callback, onError) => onSnapshot(sub(id, 'stances'), (s) => callback(s.docs.map(readStance)), () => onError?.()),
+    onObjections: (id, callback, onError) => {
+      // Tope de lectura (sin spec, análisis de seguridad del 29-11-2026): las más recientes, mostradas en orden de apertura.
+      const shape = objectionsQuery();
       return onSnapshot(
-        query(sub(id, 'comments'), ...shape.conditions.map((c) => where(c.field, c.op, c.value)), orderBy(shape.orderBy.field, shape.orderBy.direction)),
-        (s) => callback(s.docs.map(readComment)),
+        query(sub(id, 'objections'), orderBy(shape.orderBy.field, shape.orderBy.direction), limit(shape.limit ?? LIMITS.objectionsRead)),
+        (s) => callback(s.docs.map(readObjection).reverse()),
         () => onError?.(),
       );
     },
-    onStances: (id, callback, onError) => onSnapshot(sub(id, 'stances'), (s) => callback(s.docs.map(readStance)), () => onError?.()),
-    onObjections: (id, callback, onError) =>
-      onSnapshot(query(sub(id, 'objections'), orderBy('openedAt', 'asc')), (s) => callback(s.docs.map(readObjection)), () => onError?.()),
   };
 }
 

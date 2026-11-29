@@ -51,8 +51,9 @@ type Composer = { mode: 'new' } | { mode: 'edit'; comment: DeliberationComment }
 export function AmendmentView({ id, source = firestoreAmendmentsSource, client = api, settle }: Props) {
   const session = useSession();
   const active = session.status === 'person';
-  // Los comentarios archivados solo los lee Facilitación (y su autora); las demás cuentas piden solo los visibles (RF-9 (004) · 9.2).
+  // Los comentarios archivados solo los lee Facilitación (y su autora); las demás cuentas piden los visibles y, aparte, sus propios archivados (RF-9 (004) · 9.2).
   const moderates = session.status === 'person' && session.role === 'facilitator';
+  const uid = session.status === 'person' ? session.uid : null;
   const [ready, setReady] = useState(false);
   const [amendment, setAmendment] = useState<Amendment | null>(null);
   const [revisions, setRevisions] = useState<AmendmentRevision[]>([]);
@@ -85,7 +86,8 @@ export function AmendmentView({ id, source = firestoreAmendmentsSource, client =
           setReady(true);
         }),
         source.onRevisions(id, setRevisions),
-        source.onComments(id, setComments, undefined, { includeArchived: moderates }),
+        // Quien no modera pide además sus propios archivados: la regla se los deja leer (Sin spec, análisis de seguridad del 29-11-2026).
+        source.onComments(id, setComments, undefined, moderates || uid === null ? { includeArchived: moderates } : { includeArchived: false, ownArchivedUid: uid }),
         source.onStances(id, setStances),
         source.onObjections(id, setObjections),
       );
@@ -94,7 +96,7 @@ export function AmendmentView({ id, source = firestoreAmendmentsSource, client =
       cancelled = true;
       stops.forEach((stop) => stop());
     };
-  }, [active, moderates, id, source, settle]);
+  }, [active, moderates, uid, id, source, settle]);
 
   if (session.status === 'loading') return <p>Cargando…</p>;
   if (session.status === 'suspended') return <SuspendedNotice />;

@@ -39,6 +39,8 @@ export const LIMITS = {
   openAmendments: 100,
   /** Propuestas abiertas a la vez por cuenta. Sin spec (análisis de seguridad del 29-11-2026), RF-16 (004) · 4. */
   openAmendmentsPerAuthor: 3,
+  /** Objeciones que el cliente lee de una propuesta (las más recientes). Sin spec (análisis de seguridad del 29-11-2026), RF-10 (004) · 10.1. */
+  objectionsRead: 200,
 } as const;
 
 /** Cuenta puntos de código Unicode (un emoji es uno; un salto de línea es uno). */

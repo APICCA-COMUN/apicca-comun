@@ -23,6 +23,7 @@ describe('shared/domain/limits', () => {
       comment: 10_000,
       openAmendments: 100,
       openAmendmentsPerAuthor: 3,
+      objectionsRead: 200, // Sin spec (análisis de seguridad del 29-11-2026)
     });
   });
 

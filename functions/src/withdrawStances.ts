@@ -11,7 +11,9 @@ import { toAmendment, recordEvent, releaseSlot, type EventActor, type OpenAmendm
 import type { Ctx } from './context';
 
 /** Propuesta + cerradura + marca de la sección + evento + contador `eventSeq`. */
-const AUTHORED_WRITES = 5;
+export const AUTHORED_WRITES = 5;
+/** Postura + objeción + evento + contador `eventSeq`: el máximo por propuesta ajena (sin objeción son 3). */
+export const STANCE_WRITES = 4;
 
 /** Retiro previsto en una propuesta: lo que se escribe en su postura, su objeción y su registro. */
 export interface StanceWithdrawal {

@@ -33,6 +33,16 @@ import { PiezaArco, type ApicePieza } from './PiezaArco';
 import { DocBlocks } from './DocBlocks';
 import './CommonActionView.css';
 
+// Sin spec (análisis de seguridad del 29-11-2026): si el convertidor de Markdown falla, la descripción se muestra como texto plano,
+// igual que en el foro y en las deliberaciones.
+function Formatted({ text }: { text: string }) {
+  try {
+    return <DocBlocks blocks={parseMarkdown(text)} />;
+  } catch {
+    return <p>{text}</p>;
+  }
+}
+
 interface Props {
   id: string;
   source?: CommonActionSource;
@@ -124,7 +134,7 @@ export function CommonActionView({ id, source = firestoreCommonActionSource, cli
         <EditForm action={action} busy={busy} onCancel={() => setEditing(false)} onSave={(fields) => run(() => client.call('editCommonAction', { actionId: id, ...fields }))} />
       ) : (
         <div className="common-action__descripcion c-cuerpo">
-          <DocBlocks blocks={parseMarkdown(action.description)} />
+          <Formatted text={action.description} />
         </div>
       )}
       <div className="common-action__datos">

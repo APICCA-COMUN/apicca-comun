@@ -1,13 +1,17 @@
 // Consultas declaradas de la constitución (T-2.2 (004), D-T14 (004)).
 import { describe, expect, it } from 'vitest';
+import { indexForShape } from '../indexes';
 import { LIMITS } from '../limits';
 import {
   CLOSED_PAGE_SIZE,
   closedAmendmentsQuery,
   commentsQuery,
+  constitutionQueryShapes,
   DOCUMENTS_PAGE_SIZE,
   documentsQuery,
   dueAmendmentsQuery,
+  objectionsQuery,
+  ownArchivedCommentsQuery,
   openAmendmentsQuery,
 } from './queries';
 
@@ -65,5 +69,36 @@ describe('constitución · consultas declaradas', () => {
       orderBy: { field: 'createdAt', direction: 'asc' },
     });
     expect(commentsQuery({ includeArchived: true }).conditions).toEqual([]);
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-10 (004) · 10.1: las objeciones se leen con tope, las más recientes primero', () => {
+    expect(objectionsQuery()).toEqual({
+      collection: 'objections',
+      conditions: [],
+      orderBy: { field: 'openedAt', direction: 'desc' },
+      limit: LIMITS.objectionsRead,
+    });
+    expect(LIMITS.objectionsRead).toBe(200);
+    // Sin condiciones, la ordenan por un solo campo: no pide índice compuesto.
+    expect(constitutionQueryShapes().some((shape) => shape.collection === 'objections')).toBe(false);
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-9 (004) · 9.2: quien no modera pide además sus comentarios archivados (authorUid y archived == true, por createdAt) y su índice sale de las formas', () => {
+    const shape = ownArchivedCommentsQuery('u1');
+    expect(shape).toEqual({
+      collection: 'comments',
+      conditions: [
+        { field: 'authorUid', op: '==', value: 'u1' },
+        { field: 'archived', op: '==', value: true },
+      ],
+      orderBy: { field: 'createdAt', direction: 'asc' },
+    });
+    const own = constitutionQueryShapes().filter((s) => s.collection === 'comments');
+    expect(own).toContainEqual(ownArchivedCommentsQuery('uid'));
+    expect(indexForShape(shape).fields).toEqual([
+      { fieldPath: 'archived', order: 'ASCENDING' },
+      { fieldPath: 'authorUid', order: 'ASCENDING' },
+      { fieldPath: 'createdAt', order: 'ASCENDING' },
+    ]);
   });
 });

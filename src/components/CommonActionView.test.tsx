@@ -11,6 +11,18 @@ import { expectBlocks } from '../testing/expectBlocks';
 import { fakeClient } from '../testing/facilitationDoubles';
 import { CommonActionView } from './CommonActionView';
 
+// Sin spec (análisis de seguridad del 29-11-2026): `parseMarkdown` real, salvo para la descripción marcada, donde lanza.
+vi.mock('../../shared/domain/docs/markdown', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../shared/domain/docs/markdown')>();
+  return {
+    ...original,
+    parseMarkdown: (text: string) => {
+      if (text.includes('LANZA-PARSEO')) throw new Error('fallo de parseo simulado');
+      return original.parseMarkdown(text);
+    },
+  };
+});
+
 const detail = (extra: Partial<CommonActionDetail> = {}): CommonActionDetail => ({
   id: 'c1',
   title: 'Agua lluvia',
@@ -62,6 +74,13 @@ function setup(session: SessionState, first: CommonActionDetail | null = detail(
 }
 
 describe('CommonActionView', () => {
+  it('Sin spec (análisis de seguridad del 29-11-2026): si parseMarkdown lanza, la descripción se ve como texto plano y la vista no se rompe', async () => {
+    setup(VISITOR, detail({ description: 'Texto **crudo** LANZA-PARSEO' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Agua lluvia' })).toBeTruthy();
+    expect(screen.getByText('Texto **crudo** LANZA-PARSEO').tagName).toBe('P');
+    within(screen.getByRole('list', { name: 'Participantes (2)' })).getByText('@beto');
+  });
+
   it('RF-20 (021) · 20.1, RF-5 (010) · 5.1: muestra título, estado, eje, autoría, descripción con formato, participantes y los ápices que une', async () => {
     setup(VISITOR);
     expect(await screen.findByRole('heading', { level: 1, name: 'Agua lluvia' })).toBeTruthy();

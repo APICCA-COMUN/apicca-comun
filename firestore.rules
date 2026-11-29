@@ -205,8 +205,8 @@ service cloud.firestore {
     }
 
     // Sin spec (análisis de seguridad del 29-11-2026): un comentario archivado conserva su texto en el servidor, pero lo
-    // leen solo su autora y un facilitador activo, como los mensajes del foro. El cliente pide `archived == false` y,
-    // quien facilita, todos.
+    // leen solo su autora y un facilitador activo, como los mensajes del foro. El cliente pide `archived == false` y, aparte,
+    // `authorUid == uid && archived == true`; quien facilita, todos.
     // RF-9 (004) · 9.2, 9.4: los comentarios de la deliberación.
     match /amendments/{id}/comments/{commentId} {
       allow read: if isActive()

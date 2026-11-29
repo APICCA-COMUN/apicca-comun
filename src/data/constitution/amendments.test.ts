@@ -1,6 +1,7 @@
 // T-9.4 y T-9.5 · Listas, detalle, deliberación, posturas y objeciones de las propuestas, con un doble de Firestore.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Amendment, Objection, Stance } from '../../../shared/domain/constitution';
+import { LIMITS } from '../../../shared/domain/limits';
 import { createAmendmentsSource, type AmendmentComment, type AmendmentRevision } from './amendments';
 import { fake, fakeDb } from './fakeFirestore';
 
@@ -106,6 +107,34 @@ describe('amendments.ts · deliberación y posturas', () => {
     expect(fake.queries[1]?.cs).toEqual([{ t: 'orderBy', field: 'createdAt', direction: 'asc' }]);
   });
 
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-9 (004) · 9.2: con `ownArchivedUid` se suman los comentarios archivados de esa cuenta, en orden de createdAt, y solo los suyos', () => {
+    const row = (id: string, authorUid: string, archived: boolean, at: number) => ({
+      id,
+      data: { text: id, authorUid, authorUsername: authorUid, createdAt: ts(at), editedAt: null, version: 1, archived, archivedBy: archived ? 'f1' : null, archivedByUsername: archived ? 'fa' : null, archivedAt: archived ? ts(99) : null },
+    });
+    fake.set('amendments/a1/comments', [row('c1', 'u1', false, 10), row('c2', 'u1', true, 20), row('c3', 'u2', true, 30), row('c4', 'u2', false, 40), row('c5', 'u1', false, 50)]);
+    const comments = collect<AmendmentComment[]>((cb) => createAmendmentsSource(fakeDb).onComments('a1', cb, undefined, { includeArchived: false, ownArchivedUid: 'u1' }));
+    expect(comments.map((c) => c.id)).toEqual(['c1', 'c2', 'c4', 'c5']);
+    expect(comments.find((c) => c.id === 'c2')).toMatchObject({ archived: true, archivedByUsername: 'fa' });
+    expect(fake.queries.map((q) => q.cs)).toEqual([
+      [
+        { t: 'where', field: 'archived', op: '==', value: false },
+        { t: 'orderBy', field: 'createdAt', direction: 'asc' },
+      ],
+      [
+        { t: 'where', field: 'authorUid', op: '==', value: 'u1' },
+        { t: 'where', field: 'archived', op: '==', value: true },
+        { t: 'orderBy', field: 'createdAt', direction: 'asc' },
+      ],
+    ]);
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-9 (004) · 9.2: Facilitación (includeArchived) no hace la segunda consulta aunque se pase `ownArchivedUid`', () => {
+    fake.set('amendments/a1/comments', []);
+    collect<AmendmentComment[]>((cb) => createAmendmentsSource(fakeDb).onComments('a1', cb, undefined, { includeArchived: true, ownArchivedUid: 'u1' }));
+    expect(fake.queries).toHaveLength(1);
+  });
+
   it('RF-11 (004) · 11.1: las posturas llevan el acuerdo, la revisión en que se dio y la objeción abierta', () => {
     fake.set('amendments/a1/stances', [
       { id: 'u2', data: { username: 'cris', agreement: 'active', agreedAtRevision: 1, agreedAt: ts(11), openObjectionId: null, withdrawnReason: null } },
@@ -125,5 +154,22 @@ describe('amendments.ts · deliberación y posturas', () => {
     expect(objections.map((o) => o.id)).toEqual(['o1', 'o2']);
     expect(objections[0]).toMatchObject({ status: 'resolved', resolvedByRevision: 2, closedBy: 'author', closedAt: 35000 });
     expect(objections[1]).toMatchObject({ status: 'open', closedBy: null });
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-10 (004) · 10.1: las objeciones se piden con tope, las más recientes, y llegan igual en orden de apertura', () => {
+    const rows = Array.from({ length: LIMITS.objectionsRead + 5 }, (_, i) => ({
+      id: `o${i + 1}`,
+      data: { uid: `u${i + 1}`, username: `p${i + 1}`, reason: 'r', status: 'open', openedAt: ts(i + 1), closedAt: null, resolvedByRevision: null, closedBy: null },
+    }));
+    fake.set('amendments/a1/objections', rows);
+    const objections = collect<Objection[]>((cb) => createAmendmentsSource(fakeDb).onObjections('a1', cb));
+    expect(fake.queries[0]?.cs).toEqual([
+      { t: 'orderBy', field: 'openedAt', direction: 'desc' },
+      { t: 'limit', n: LIMITS.objectionsRead },
+    ]);
+    expect(objections).toHaveLength(LIMITS.objectionsRead);
+    // Se conservan las más recientes (la 6 en adelante) y se muestran de la más antigua a la más nueva.
+    expect(objections[0]?.id).toBe('o6');
+    expect(objections[objections.length - 1]?.id).toBe(`o${LIMITS.objectionsRead + 5}`);
   });
 });

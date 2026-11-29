@@ -55,7 +55,8 @@ export function documentsQuery(input: { archived: boolean }): QueryShape {
 
 /**
  * Los comentarios de una propuesta, en orden de llegada. Los archivados solo los leen su autora y Facilitación (RF-9 (004) · 9.2):
- * sin moderar se piden solo los visibles (`archived == false`, índice compuesto con `createdAt`); Facilitación los pide todos.
+ * sin moderar se piden los visibles (`archived == false`, índice compuesto con `createdAt`) y, aparte, los propios archivados
+ * (`ownArchivedCommentsQuery`); Facilitación los pide todos.
  * Sin spec (análisis de seguridad del 29-11-2026).
  */
 export function commentsQuery({ includeArchived }: { includeArchived: boolean }): QueryShape {
@@ -63,6 +64,36 @@ export function commentsQuery({ includeArchived }: { includeArchived: boolean })
     collection: 'comments',
     conditions: includeArchived ? [] : [{ field: 'archived', op: '==', value: false }],
     orderBy: { field: 'createdAt', direction: 'asc' },
+  };
+}
+
+/**
+ * Los comentarios archivados de su propia autora (RF-9 (004) · 9.2): la regla le deja leerlos, y el cliente de quien no modera los
+ * pide aparte, con `authorUid` igual a su `uid`, y los une a los visibles en orden de `createdAt`. Índice compuesto propio.
+ * Sin spec (análisis de seguridad del 29-11-2026).
+ */
+export function ownArchivedCommentsQuery(uid: string): QueryShape {
+  return {
+    collection: 'comments',
+    conditions: [
+      { field: 'authorUid', op: '==', value: uid },
+      { field: 'archived', op: '==', value: true },
+    ],
+    orderBy: { field: 'createdAt', direction: 'asc' },
+  };
+}
+
+/**
+ * Las objeciones de una propuesta: las `LIMITS.objectionsRead` más recientes (el cliente las muestra en orden de apertura).
+ * Un solo campo de orden y sin condiciones: no pide índice compuesto y no entra en `constitutionQueryShapes`.
+ * Sin spec (análisis de seguridad del 29-11-2026), RF-10 (004) · 10.1.
+ */
+export function objectionsQuery(): QueryShape {
+  return {
+    collection: 'objections',
+    conditions: [],
+    orderBy: { field: 'openedAt', direction: 'desc' },
+    limit: LIMITS.objectionsRead,
   };
 }
 
@@ -75,5 +106,6 @@ export function constitutionQueryShapes(): QueryShape[] {
     documentsQuery({ archived: false }),
     documentsQuery({ archived: true }),
     commentsQuery({ includeArchived: false }),
+    ownArchivedCommentsQuery('uid'),
   ];
 }

@@ -7,13 +7,15 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   orderBy,
   query,
   setDoc,
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { LIMITS } from '../../shared/domain/limits';
 import { createTestEnvironment } from './setup';
 
 let env: RulesTestEnvironment;
@@ -47,11 +49,11 @@ const SEEDED = {
   'constitutionDocuments/d2/versions/1': { title: 'Viejo', text: 'T', version: 1 },
   'amendments/a1': { kind: 'change', sectionId: 's1', isOpen: true, authorUid: 'ana' },
   'amendments/a1/revisions/1': { title: 'Uno', text: 'T' },
-  'amendments/a1/comments/c1': { text: 'Hola', authorUid: 'ana', archived: false },
+  'amendments/a1/comments/c1': { text: 'Hola', authorUid: 'ana', archived: false, createdAt: 1 },
   'amendments/a1/comments/c1/versions/1': { text: 'Hol' },
-  'amendments/a1/comments/c2': { text: 'Dato personal', authorUid: 'ana', archived: true },
+  'amendments/a1/comments/c2': { text: 'Dato personal', authorUid: 'ana', archived: true, createdAt: 2 },
   'amendments/a1/comments/c2/versions/1': { text: 'Dato personal' },
-  'amendments/a1/comments/c3': { text: 'Otro dato', authorUid: 'beto', archived: true },
+  'amendments/a1/comments/c3': { text: 'Otro dato', authorUid: 'beto', archived: true, createdAt: 3 },
   'amendments/a1/comments/c3/versions/1': { text: 'Otro dato' },
   'amendments/a1/stances/ana': { agreement: 'active' },
   'amendments/a1/objections/o1': { uid: 'fabi', status: 'open' },
@@ -195,6 +197,28 @@ describe('firestore.rules · propuestas (004)', () => {
     await assertSucceeds(getDocs(query(comments(facilitator()), orderBy('createdAt', 'asc'))));
     // La autora puede pedir solo los suyos archivados.
     await assertSucceeds(getDocs(query(comments(active()), where('authorUid', '==', 'ana'), where('archived', '==', true))));
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-9 (004) · 9.2: la autora consulta sus comentarios archivados (authorUid == uid, archived == true, por createdAt) y otra cuenta no puede consultar con el uid ajeno', async () => {
+    const own = (db: Firestore, uid: string) =>
+      getDocs(query(collection(db, 'amendments/a1/comments'), where('authorUid', '==', uid), where('archived', '==', true), orderBy('createdAt', 'asc')));
+    const found = await assertSucceeds(own(active(), 'ana'));
+    expect(found.docs.map((d) => d.id)).toEqual(['c2']);
+    // beto pide los de ana (c2 es de ana y está archivado): la regla no se lo permite y la consulta entera falla.
+    await assertFails(own(other(), 'ana'));
+    await assertFails(own(active(), 'beto'));
+    // Cada cuenta puede pedir los suyos.
+    await assertSucceeds(own(other(), 'beto'));
+    await assertFails(own(visitor(), 'ana'));
+    await assertFails(own(suspended(), 'susi'));
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-10 (004) · 10.1: la consulta acotada de objeciones (openedAt descendente, con tope) la permite una cuenta activa y no un visitante', async () => {
+    const objections = (db: Firestore) => getDocs(query(collection(db, 'amendments/a1/objections'), orderBy('openedAt', 'desc'), limit(LIMITS.objectionsRead)));
+    await assertSucceeds(objections(active()));
+    await assertSucceeds(objections(facilitator()));
+    await assertFails(objections(visitor()));
+    await assertFails(objections(suspended()));
   });
 
   it('RF-6 (004) · 6.5: las cerraduras de propuesta no las lee nadie desde el cliente', async () => {
