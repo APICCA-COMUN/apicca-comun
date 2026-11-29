@@ -16,6 +16,7 @@ import {
 } from 'firebase/firestore';
 import {
   closedAmendmentsQuery,
+  commentsQuery,
   openAmendmentsQuery,
   type Amendment,
   type AmendmentKind,
@@ -73,8 +74,12 @@ export interface AmendmentsSource {
   onAmendment(id: string, callback: (amendment: Amendment | null) => void): Unsubscribe;
   /** De la revisión más reciente a la primera. */
   onRevisions(id: string, callback: (revisions: AmendmentRevision[]) => void, onError?: () => void): Unsubscribe;
-  /** En orden de llegada, con los archivados marcados. */
-  onComments(id: string, callback: (comments: AmendmentComment[]) => void, onError?: () => void): Unsubscribe;
+  /**
+   * En orden de llegada. Los archivados solo los leen su autora y Facilitación (RF-9 (004) · 9.2): sin `includeArchived` se
+   * piden solo los visibles; con él (Facilitación), todos, los archivados marcados. Las reglas no filtran: pedir todos
+   * sin ser Facilitación hace fallar la consulta entera.
+   */
+  onComments(id: string, callback: (comments: AmendmentComment[]) => void, onError?: () => void, options?: { includeArchived?: boolean }): Unsubscribe;
   onStances(id: string, callback: (stances: Stance[]) => void, onError?: () => void): Unsubscribe;
   /** En orden de apertura. */
   onObjections(id: string, callback: (objections: Objection[]) => void, onError?: () => void): Unsubscribe;
@@ -193,8 +198,14 @@ export function createAmendmentsSource(db: Firestore): AmendmentsSource {
       ),
     onRevisions: (id, callback, onError) =>
       onSnapshot(query(sub(id, 'revisions'), orderBy('revisionNo', 'desc')), (s) => callback(s.docs.map(readRevision)), () => onError?.()),
-    onComments: (id, callback, onError) =>
-      onSnapshot(query(sub(id, 'comments'), orderBy('createdAt', 'asc')), (s) => callback(s.docs.map(readComment)), () => onError?.()),
+    onComments: (id, callback, onError, options) => {
+      const shape = commentsQuery({ includeArchived: options?.includeArchived === true });
+      return onSnapshot(
+        query(sub(id, 'comments'), ...shape.conditions.map((c) => where(c.field, c.op, c.value)), orderBy(shape.orderBy.field, shape.orderBy.direction)),
+        (s) => callback(s.docs.map(readComment)),
+        () => onError?.(),
+      );
+    },
     onStances: (id, callback, onError) => onSnapshot(sub(id, 'stances'), (s) => callback(s.docs.map(readStance)), () => onError?.()),
     onObjections: (id, callback, onError) =>
       onSnapshot(query(sub(id, 'objections'), orderBy('openedAt', 'asc')), (s) => callback(s.docs.map(readObjection)), () => onError?.()),
@@ -206,7 +217,7 @@ export const firestoreAmendmentsSource: AmendmentsSource = {
   fetchClosedPage: (request) => createAmendmentsSource(firebase().db).fetchClosedPage(request),
   onAmendment: (id, cb) => createAmendmentsSource(firebase().db).onAmendment(id, cb),
   onRevisions: (id, cb, err) => createAmendmentsSource(firebase().db).onRevisions(id, cb, err),
-  onComments: (id, cb, err) => createAmendmentsSource(firebase().db).onComments(id, cb, err),
+  onComments: (id, cb, err, options) => createAmendmentsSource(firebase().db).onComments(id, cb, err, options),
   onStances: (id, cb, err) => createAmendmentsSource(firebase().db).onStances(id, cb, err),
   onObjections: (id, cb, err) => createAmendmentsSource(firebase().db).onObjections(id, cb, err),
 };

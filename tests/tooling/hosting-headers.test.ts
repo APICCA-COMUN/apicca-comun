@@ -64,6 +64,12 @@ describe('hosting-headers · Firebase Hosting', () => {
     expect(header('Referrer-Policy')).toBe('strict-origin-when-cross-origin');
   });
 
+  // Sin spec (análisis de seguridad del 29-11-2026): el sitio no usa ubicación del dispositivo, cámara ni micrófono.
+  it('RF-6 (016): cada respuesta lleva Permissions-Policy y niega ubicación, cámara y micrófono', () => {
+    const policy = header('Permissions-Policy') ?? '';
+    for (const feature of ['geolocation', 'camera', 'microphone']) expect(policy, feature).toContain(`${feature}=()`);
+  });
+
   // Firebase compara los encabezados con la ruta pedida, no con el archivo servido: `/foro` recibe index.html por la
   // reescritura, pero no la regla de `/index.html`. Las rutas del sitio no llevan punto; los archivos, sí.
   const cacheOf = (path: string): string[] =>

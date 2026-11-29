@@ -6,6 +6,7 @@ import { ApiError } from '../errors';
 import { hashToken } from '../invitationToken';
 import { clearEmulators, createTestCtx, seedAccount, type TestCtx } from '../testing';
 import { handleCancelInvitation } from './cancelInvitation';
+import { withOrigin } from '../rateLimit';
 import { handleInvite } from './invite';
 import { handleRegister } from './register';
 
@@ -53,12 +54,19 @@ const form = (token: string, extra: Record<string, unknown> = {}) => ({
 const authUserCount = async () => (await ctx.auth.listUsers()).users.length;
 const status = async (email = 'ana@ejemplo.org') => (await ctx.db.doc(invitationPath(email)).get()).get('status');
 
-/** Ctx cuya transacción corre `before` justo antes de empezar, o falla si `fail`. */
+/**
+ * Ctx cuya transacción corre `before` justo antes de empezar, o falla si `fail`.
+ * La primera transacción de `register` es el cobro de la cuota por origen (Sin spec (análisis de seguridad del 29-11-2026)):
+ * pasa sin gancho; el gancho es para la segunda, la que crea la cuenta.
+ */
 function withTransactionHook(base: TestCtx, hook: { before?: () => Promise<void>; fail?: boolean }): Ctx {
+  let transactions = 0;
   const db = new Proxy(base.db, {
     get(target, prop) {
       if (prop === 'runTransaction') {
         return async (...args: unknown[]) => {
+          transactions += 1;
+          if (transactions === 1) return (target.runTransaction as (...a: unknown[]) => Promise<unknown>)(...args);
           if (hook.fail) throw new Error('boom');
           await hook.before?.();
           return (target.runTransaction as (...a: unknown[]) => Promise<unknown>)(...args);
@@ -73,7 +81,7 @@ function withTransactionHook(base: TestCtx, hook: { before?: () => Promise<void>
 
 beforeEach(async () => {
   await clearEmulators();
-  ctx = createTestCtx({ now: new Date('2026-09-01T15:00:00Z') });
+  ctx = withOrigin(createTestCtx({ now: new Date('2026-09-01T15:00:00Z') }), '203.0.113.7', 'sal-de-prueba');
   facilitator = (await seedAccount(ctx, { username: 'fabi', role: 'facilitator' })).uid;
 });
 
@@ -283,4 +291,28 @@ describe('register · concurrencia y compensación', () => {
     }
     expect(await authUserCount()).toBe(4); // facilitadora + las tres registradas
   }, 30_000);
+});
+
+describe('register · cuota por origen', () => {
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-2 (001): 10 llamadas por hora por origen; la 11 es rate-limited sin tocar la invitación, y otro origen sigue pudiendo', async () => {
+    const token = await invite();
+    const usersBefore = await authUserCount();
+    const bad = form('x'.repeat(32));
+    for (let i = 0; i < 10; i += 1) expect(await codeOf(handleRegister(ctx, bad, null))).toBe('invitation-not-found');
+    expect(await codeOf(handleRegister(ctx, form(token), null))).toBe('rate-limited');
+    expect(await status()).toBe('pending');
+    expect(await authUserCount()).toBe(usersBefore);
+    const other = withOrigin(ctx, '203.0.113.8', 'sal-de-prueba');
+    await handleRegister(other, form(token), null);
+    expect(await status()).toBe('accepted');
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-2 (001): pasada la hora el origen vuelve a poder registrarse', async () => {
+    const token = await invite();
+    for (let i = 0; i < 10; i += 1) await codeOf(handleRegister(ctx, form('x'.repeat(32)), null));
+    expect(await codeOf(handleRegister(ctx, form(token), null))).toBe('rate-limited');
+    ctx.setNow(new Date('2026-09-01T16:00:01Z'));
+    await handleRegister(ctx, form(token), null);
+    expect(await status()).toBe('accepted');
+  });
 });

@@ -61,11 +61,17 @@ describe('DocBlocks (003)', () => {
     expect(container.querySelector('a')).toBe(link);
   });
 
-  it('RF-14 (003) · 14.1: los enlaces externos http(s) abren aparte con rel seguro', () => {
+  it('RF-14 (003) · 14.1: los enlaces externos https abren aparte con rel seguro', () => {
     render(<DocBlocks blocks={parseMarkdown('Ver [sitio](https://ejemplo.org/x).')} />);
     const link = screen.getByRole('link', { name: 'sitio' });
     expect(link.getAttribute('href')).toBe('https://ejemplo.org/x');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-14 (003) · 14.1: un enlace http:// se pinta como texto, sin href', () => {
+    const { container } = render(<DocBlocks blocks={parseMarkdown('Ver [claro](http://ejemplo.org/x).')} />);
+    expect(container.querySelector('a')).toBeNull();
+    expect(container.textContent).toContain('claro');
   });
 
   it('RNF-3 (003): un enlace con esquema no admitido se pinta como texto, sin href', () => {

@@ -188,16 +188,39 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // RF-5 (004) · 5.4: el historial de un documento, solo cuentas activas.
+    // Sin spec (análisis de seguridad del 29-11-2026): el historial de un documento archivado sigue al documento.
+    // RF-5 (004) · 5.4, 5.2: el historial, solo cuentas activas; el de un documento archivado, solo un facilitador activo.
     match /constitutionDocuments/{id}/versions/{n} {
-      allow read: if isActive();
+      allow read: if isActiveFacilitator()
+        || (isActive() && get(/databases/$(database)/documents/constitutionDocuments/$(id)).data.isArchived == false);
       allow write: if false;
     }
 
-    // La deliberación de una propuesta: revisiones, comentarios y sus versiones, posturas, objeciones y eventos.
+    // La deliberación de una propuesta: revisiones, posturas, objeciones y eventos. Los comentarios (y sus versiones) tienen
+    // sus propias reglas, abajo: las reglas se suman y un comodín recursivo los dejaría abiertos a toda cuenta activa.
     // RF-9 (004) · 9.4: solo cuentas activas.
-    match /amendments/{id}/{rest=**} {
-      allow read: if isActive();
+    match /amendments/{id}/{sub}/{doc} {
+      allow read: if isActive() && (sub == 'revisions' || sub == 'stances' || sub == 'objections' || sub == 'events');
+      allow write: if false;
+    }
+
+    // Sin spec (análisis de seguridad del 29-11-2026): un comentario archivado conserva su texto en el servidor, pero lo
+    // leen solo su autora y un facilitador activo, como los mensajes del foro. El cliente pide `archived == false` y,
+    // quien facilita, todos.
+    // RF-9 (004) · 9.2, 9.4: los comentarios de la deliberación.
+    match /amendments/{id}/comments/{commentId} {
+      allow read: if isActive()
+        && (resource.data.archived == false || resource.data.authorUid == request.auth.uid || isActiveFacilitator());
+      allow write: if false;
+    }
+
+    // Sin spec (análisis de seguridad del 29-11-2026): las versiones de un comentario siguen a su comentario.
+    // RF-9 (004) · 9.2, 9.4: las versiones de un comentario.
+    match /amendments/{id}/comments/{commentId}/versions/{n} {
+      allow read: if isActiveFacilitator()
+        || (isActive() && (
+          get(/databases/$(database)/documents/amendments/$(id)/comments/$(commentId)).data.archived == false
+          || get(/databases/$(database)/documents/amendments/$(id)/comments/$(commentId)).data.authorUid == request.auth.uid));
       allow write: if false;
     }
 

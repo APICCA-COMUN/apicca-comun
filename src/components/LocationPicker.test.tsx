@@ -189,11 +189,21 @@ describe('LocationPicker sin permiso para subir la ubicación (spec 016)', () =>
     expect(screen.getByText(/Solo la autoría y la facilitación pueden fijar la ubicación/)).toBeTruthy();
   });
 
-  it('RF-1 (016) · 1.2: sin mayRaise se puede volver aproximada una ubicación exacta y quitarla', async () => {
+  it('RF-1 (016) · 1.2: sin mayRaise se puede volver aproximada una ubicación exacta', async () => {
     render(<Harness stored={{ lat: -33.4512, lng: -70.6612, precision: 'exact' }} mayRaise={false} />);
     expect((screen.getByRole('radio', { name: /Exacta/ }) as HTMLInputElement).disabled).toBe(false);
     await userEvent.click(screen.getByRole('radio', { name: /Aproximada/ }));
     expect(draftOf()).toEqual({ mode: 'precision', precision: 'approximate' });
+  });
+
+  it('Sin spec (decisión del 29-11-2026), RF-1 (016): sin mayRaise no se ofrece «Quitar ubicación» y el aviso lo dice', () => {
+    render(<Harness stored={stored} mayRaise={false} />);
+    expect(screen.queryByRole('button', { name: 'Quitar ubicación' })).toBeNull();
+    expect(screen.getByText(/Solo la autoría y la facilitación pueden fijar la ubicación, volverla exacta o quitarla\./)).toBeTruthy();
+  });
+
+  it('Sin spec (decisión del 29-11-2026), RF-1 (016): con mayRaise se ofrece «Quitar ubicación» y arma «quitar»', async () => {
+    render(<Harness stored={{ lat: -33.4512, lng: -70.6612, precision: 'exact' }} mayRaise />);
     await userEvent.click(screen.getByRole('button', { name: 'Quitar ubicación' }));
     expect(draftOf()).toEqual({ mode: 'remove' });
   });

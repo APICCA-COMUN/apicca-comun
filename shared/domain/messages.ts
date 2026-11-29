@@ -57,6 +57,7 @@ export const MESSAGES = {
   'amendment-closed': 'La propuesta ya cerró: no admite acuerdos, objeciones, revisiones ni comentarios.',
   'amendment-unchanged': 'La propuesta deja la sección igual a la vigente. Cambia el título o el texto.',
   'amendment-limit': 'Se alcanzó el máximo de 100 propuestas abiertas a la vez. Espera a que cierre alguna.',
+  'amendment-author-limit': 'Ya tienes 3 propuestas abiertas. Retira una o espera a que cierre alguna para abrir otra.',
   'not-amendment-author': 'Solo quien abrió la propuesta puede revisarla o retirarla.',
   'own-amendment': 'Tu acuerdo con tu propia propuesta ya cuenta: no puedes acordarla ni objetarla.',
   'agree-with-objection': 'Tienes una objeción abierta: retírala o dala por resuelta antes de acordar.',

@@ -7,6 +7,7 @@ import type { Validation } from '../../../shared/domain/result';
 import type { Ctx } from '../context';
 import { ApiError } from '../errors';
 import { findInvitationByToken, hashToken } from '../invitationToken';
+import { consumeRegisterSlot } from '../rateLimit';
 
 interface StoredInvitation {
   email: string;
@@ -75,6 +76,8 @@ export async function handleRegister(ctx: Ctx, payload: Record<string, unknown>,
   const rawName = text(payload, 'name');
   const rawUsername = text(payload, 'username');
 
+  // Sin spec (análisis de seguridad del 29-11-2026): sin sesión, así que se limita por origen (10 por hora) antes de tocar la invitación.
+  await consumeRegisterSlot(ctx);
   const found = await findInvitationByToken(ctx, token);
   if (found === null) throw new ApiError('invitation-not-found');
   const invitation = found.data() as StoredInvitation;

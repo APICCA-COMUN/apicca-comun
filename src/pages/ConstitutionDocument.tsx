@@ -46,10 +46,12 @@ export function ConstitutionDocument({ id, source = firestoreDocumentsSource, cl
   const isFacilitator = session.status === 'person' && session.role === 'facilitator';
 
   useEffect(() => source.onDocument(id, setDocument), [source, id]);
+  // El historial de un documento archivado solo lo leen quienes facilitan: las demás cuentas ni lo piden (RF-5 (004) · 5.2).
+  const archived = document?.isArchived ?? true;
   useEffect(() => {
-    if (!isPerson) return undefined;
+    if (!isPerson || (archived && !isFacilitator)) return undefined;
     return source.onVersions(id, setVersions);
-  }, [source, id, isPerson]);
+  }, [source, id, isPerson, archived, isFacilitator]);
 
   // El borrador nace con la primera lectura y no se pisa con lo que llegue después.
   useEffect(() => {

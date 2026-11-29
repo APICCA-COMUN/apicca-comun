@@ -116,3 +116,10 @@ describe('Acciones Comunes · orden y consultas', () => {
     ]);
   });
 });
+
+describe('Sin spec (análisis de seguridad del 29-11-2026), RF-1 (010): la descripción rechaza lo que la web pintaría como enlace no https', () => {
+  it('rechaza el enlace escondido tras un escape o un salto de línea', () => {
+    expect(validateActionDescription('Mira [aquí\\](https://ok.org) y](http://evil.example/x)').ok).toBe(false);
+    expect(validateActionDescription('Mira [aquí\n](/apices/abc) con más texto').ok).toBe(false);
+  });
+});

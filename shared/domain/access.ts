@@ -59,7 +59,11 @@ export function canSeeHistory(viewer: ApiceViewer | null, apice: ApiceAccessStat
 const isAuthorOrFacilitator = (viewer: ApiceViewer, apice: ApiceAccessState): boolean =>
   viewer.role === 'facilitator' || apice.authorUid === viewer.uid;
 
-/** Fijar una ubicación o volverla exacta: autora o facilitadora activas (RF-1 (016), D-1 (016)). */
+/**
+ * Fijar una ubicación, volverla exacta o quitarla: autora o facilitadora activas (RF-1 (016), D-1 (016)). Quitarla se suma
+ * porque purga los puntos exactos del historial sin vuelta atrás (Sin spec (decisión del 29-11-2026)). Volverla aproximada
+ * sigue abierto a quien edita.
+ */
 export function canSetLocation(viewer: ApiceViewer | null, apice: ApiceAccessState): boolean {
   return isActive(viewer) && isAuthorOrFacilitator(viewer, apice);
 }

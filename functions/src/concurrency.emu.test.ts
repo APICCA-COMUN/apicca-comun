@@ -9,6 +9,7 @@ import { handleCreateApice } from './ops/createApice';
 import { handleEditApice } from './ops/editApice';
 import { handleInvite } from './ops/invite';
 import { handleRegister } from './ops/register';
+import { withOrigin } from './rateLimit';
 import { clearEmulators, createTestCtx, seedAccount, type TestCtx } from './testing';
 import { VALID } from './testing/apiceKit';
 import { clearBucket } from './testing/storageKit';
@@ -25,7 +26,8 @@ const apice = async () => (await ctx.db.doc(`apices/${id}`).get()).data() as Rec
 /** Un ápice de ana, público; beto es facilitador para poder actuar sobre él en cualquier estado. */
 async function seedApice(): Promise<void> {
   await clearEmulators();
-  ctx = createTestCtx({ now: new Date('2026-09-01T15:00:00Z') });
+  // `register` cobra una cuota por origen (Sin spec (análisis de seguridad del 29-11-2026)): el contexto lleva uno.
+  ctx = withOrigin(createTestCtx({ now: new Date('2026-09-01T15:00:00Z') }), '203.0.113.7', 'sal-de-prueba');
   await clearBucket(ctx);
   ana = (await seedAccount(ctx, { username: 'ana' })).uid;
   beto = (await seedAccount(ctx, { username: 'beto', role: 'facilitator' })).uid;

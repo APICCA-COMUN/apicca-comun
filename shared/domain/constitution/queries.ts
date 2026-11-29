@@ -53,6 +53,19 @@ export function documentsQuery(input: { archived: boolean }): QueryShape {
   };
 }
 
+/**
+ * Los comentarios de una propuesta, en orden de llegada. Los archivados solo los leen su autora y Facilitación (RF-9 (004) · 9.2):
+ * sin moderar se piden solo los visibles (`archived == false`, índice compuesto con `createdAt`); Facilitación los pide todos.
+ * Sin spec (análisis de seguridad del 29-11-2026).
+ */
+export function commentsQuery({ includeArchived }: { includeArchived: boolean }): QueryShape {
+  return {
+    collection: 'comments',
+    conditions: includeArchived ? [] : [{ field: 'archived', op: '==', value: false }],
+    orderBy: { field: 'createdAt', direction: 'asc' },
+  };
+}
+
 /** Todas las formas, para sacar sus índices. */
 export function constitutionQueryShapes(): QueryShape[] {
   return [
@@ -61,5 +74,6 @@ export function constitutionQueryShapes(): QueryShape[] {
     dueAmendmentsQuery(0),
     documentsQuery({ archived: false }),
     documentsQuery({ archived: true }),
+    commentsQuery({ includeArchived: false }),
   ];
 }

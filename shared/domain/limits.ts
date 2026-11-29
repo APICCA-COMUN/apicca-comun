@@ -37,6 +37,8 @@ export const LIMITS = {
   comment: 10_000,
   /** Propuestas de cambio abiertas a la vez (RF-16 (004) · 4, D-12 (004)). */
   openAmendments: 100,
+  /** Propuestas abiertas a la vez por cuenta. Sin spec (análisis de seguridad del 29-11-2026), RF-16 (004) · 4. */
+  openAmendmentsPerAuthor: 3,
 } as const;
 
 /** Cuenta puntos de código Unicode (un emoji es uno; un salto de línea es uno). */

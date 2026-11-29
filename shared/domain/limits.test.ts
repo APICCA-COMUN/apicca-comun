@@ -22,6 +22,7 @@ describe('shared/domain/limits', () => {
       reason: 2_000,
       comment: 10_000,
       openAmendments: 100,
+      openAmendmentsPerAuthor: 3,
     });
   });
 

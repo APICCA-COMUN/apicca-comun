@@ -4,6 +4,7 @@
 // y solo crea <a> cuando `isSafeUrl` acepta la dirección.
 import { validateUrl } from './urls';
 import { countCodePoints } from './limits';
+import { parseMarkdown, type Block, type Inline } from './docs/markdown';
 
 export type InlineNode =
   | { type: 'text'; text: string }
@@ -182,6 +183,49 @@ function parse(text: string): { tree: BlockNode[]; errors: TextLinkError[] } {
   return { tree, errors };
 }
 
+function inlineHrefs(inlines: readonly Inline[], out: string[]): void {
+  for (const inline of inlines) {
+    if (inline.type === 'link') out.push(inline.href);
+    if (inline.type === 'link' || inline.type === 'emphasis' || inline.type === 'strong') inlineHrefs(inline.children, out);
+  }
+}
+
+function blockHrefs(blocks: readonly Block[]): string[] {
+  const out: string[] = [];
+  for (const block of blocks) {
+    if (block.type === 'list') block.items.forEach((item) => inlineHrefs(item.children, out));
+    else if (block.type !== 'code') inlineHrefs(block.children, out);
+  }
+  return out;
+}
+
+/**
+ * Los enlaces que la web pinta de verdad: los de `parseMarkdown`, el mismo árbol que recorre `DocBlocks`.
+ * Sin spec (análisis de seguridad del 29-11-2026), RF-14 (003) · 14.1, RF-9 (016) · 9.1: el recorrido de arriba mira cada línea
+ * por separado y no entiende escapes (`\]`) ni corchetes que cruzan líneas, y `parseMarkdown` sí; sin esta segunda
+ * lectura un texto podía pasar la validación y pintarse con otro destino. Si `parseMarkdown` rechaza el texto la web
+ * lo muestra como texto plano, sin enlaces, y aquí tampoco hay direcciones que comprobar.
+ */
+function renderedHrefs(text: string): string[] {
+  try {
+    return blockHrefs(parseMarkdown(text));
+  } catch {
+    return [];
+  }
+}
+
+/** Errores de dirección de los enlaces que pinta la web y que el primer recorrido no vio, sin repetir los que ya anotó. */
+function renderedLinkErrors(text: string, seen: readonly TextLinkError[]): TextLinkError[] {
+  const errors: TextLinkError[] = [];
+  for (const href of renderedHrefs(text)) {
+    const valid = validateUrl(href);
+    if (valid.ok) continue;
+    const duplicate = [...seen, ...errors].some((e) => e.link === href && e.reason === valid.reason);
+    if (!duplicate) errors.push({ link: href, reason: valid.reason });
+  }
+  return errors;
+}
+
 /** Convierte el texto en el árbol de bloques que pinta la web. */
 export function parseText(text: string): BlockNode[] {
   return parse(text).tree;
@@ -192,10 +236,15 @@ export interface TextResult {
   errors: TextLinkError[];
 }
 
-/** Comprueba los enlaces del texto: bien formados y con dirección válida, cada error con su motivo, en orden de aparición. */
+/**
+ * Comprueba los enlaces del texto: bien formados y con dirección válida, cada error con su motivo, en orden de aparición.
+ * La política es una sola: solo `https://` (`validateUrl`). Se aplica a lo que lee este parser y también a todo enlace
+ * que `parseMarkdown` (lo que la web pinta) saque del texto, para que lo aceptado sea lo que se pinta.
+ */
 export function validateText(text: string): TextResult {
   const { errors } = parse(text);
-  return { ok: errors.length === 0, errors };
+  const all = [...errors, ...renderedLinkErrors(text, errors)];
+  return { ok: all.length === 0, errors: all };
 }
 
 /**

@@ -39,10 +39,17 @@ describe('settleAmendment con cuentas suspendidas', () => {
     expect(await settleAmendment(ctx, 'a1')).toBe(expected);
   });
 
-  it('RF-14 (004) · 14.3: si se suspende quien propone, la propuesta sigue abierta y se cierra por las mismas reglas', async () => {
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-14 (004) · 14.3: si se suspende a quien propone, su propuesta se retira y el cierre programado no la toca', async () => {
     const { ctx, ana, fabi } = await setup(4, 1);
     await handleSuspendAccount(ctx, { uid: ana }, fabi);
-    expect((await ctx.db.doc('amendments/a1').get()).get('isOpen')).toBe(true);
+    expect((await ctx.db.doc('amendments/a1').get()).data()).toMatchObject({ isOpen: false, result: 'withdrawn' });
+    ctx.setNow(CLOSES);
+    expect(await settleAmendment(ctx, 'a1')).toBe('none');
+  });
+
+  it('RF-14 (004) · 14.3: una propuesta abierta cuya autora figura suspendida (marca anterior al retiro) se cierra por las mismas reglas', async () => {
+    const { ctx, ana } = await setup(4, 1);
+    await ctx.db.doc(`accounts/${ana}`).update({ status: 'suspended' });
     ctx.setNow(CLOSES);
     // quedan 3 activas; el acuerdo ajeno solo suma 1 (el de ana no cuenta): 2 × 1 < 3
     expect(await settleAmendment(ctx, 'a1')).toBe('extended');
@@ -68,12 +75,12 @@ describe('settleAmendment con cuentas suspendidas', () => {
     expect((await three.ctx.db.doc('amendments/a1').get()).get('agreementsCounted')).toBe(1);
   });
 
-  it('RF-14 (004) · 14.8: suspendida y reactivada antes del cierre, su acuerdo implícito vuelve a contar', async () => {
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-14 (004) · 14.8: suspendida y reactivada, su propuesta ya retirada no vuelve a cerrarse por plazo', async () => {
     const { ctx, ana, fabi } = await setup(4, 1);
     await handleSuspendAccount(ctx, { uid: ana }, fabi);
     await handleReactivateAccount(ctx, { uid: ana }, fabi);
     ctx.setNow(CLOSES);
-    expect(await settleAmendment(ctx, 'a1')).toBe('approved');
-    expect((await ctx.db.doc('amendments/a1').get()).get('agreementsCounted')).toBe(2);
+    expect(await settleAmendment(ctx, 'a1')).toBe('none');
+    expect((await ctx.db.doc('amendments/a1').get()).data()).toMatchObject({ isOpen: false, result: 'withdrawn' });
   });
 });

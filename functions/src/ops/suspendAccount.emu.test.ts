@@ -5,6 +5,7 @@ import { ApiError } from '../errors';
 import { Timestamp } from 'firebase-admin/firestore';
 import { clearEmulators, createTestCtx, seedAccount, type TestCtx } from '../testing';
 import { seedAmendment, seedConstitution } from '../testing/constitutionKit';
+import { handleOpenAmendment } from './openAmendment';
 import { handleReactivateAccount } from './reactivateAccount';
 import { handleSuspendAccount } from './suspendAccount';
 
@@ -138,16 +139,70 @@ describe('suspensión y propuestas (T-8.1, RF-14 (004))', () => {
 });
 
 describe('suspensión y propuestas propias (D-T9 (004))', () => {
-  it('RF-14 (004) · 14.7: suspender a quien propuso marca sus propuestas abiertas y reactivarla las desmarca', async () => {
-    await seedConstitution(ctx, { isOpen: true, sections: [{ id: 's1' }, { id: 's2' }] });
-    await seedAmendment(ctx, { id: 'a1', sectionId: 's1', author: { uid: member, username: 'ana' } });
-    await seedAmendment(ctx, { id: 'a2', sectionId: 's2', author: { uid: facilitator, username: 'fabi' } });
-    const flag = async (id: string) => (await ctx.db.doc(`amendments/${id}`).get()).get('authorSuspended');
+  const closed = async (id: string) => (await ctx.db.doc(`amendments/${id}`).get()).data() as Record<string, unknown>;
+  const meta = async (id: string) => (await ctx.db.doc(`constitutionSections/${id}/private/meta`).get()).data() as Record<string, unknown>;
+
+  async function seedAuthored() {
+    await seedConstitution(ctx, { isOpen: true, sections: [{ id: 's1' }, { id: 's2' }, { id: 's3' }, { id: 's4' }] });
+    const other = (await seedAccount(ctx, { username: 'beto' })).uid;
+    await seedAmendment(ctx, { id: 'a1', sectionId: 's1', author: { uid: member, username: 'ana' }, stances: [{ uid: other, username: 'beto' }] });
+    await seedAmendment(ctx, { id: 'a2', kind: 'add', after: 's2', author: { uid: member, username: 'ana' } });
+    await seedAmendment(ctx, { id: 'a3', sectionId: 's3', author: { uid: facilitator, username: 'fabi' } });
+    await seedAmendment(ctx, { id: 'a4', sectionId: 's4', author: { uid: member, username: 'ana' }, isOpen: false, result: 'approved' });
+    return other;
+  }
+
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-14 (004) · 14.7: suspender a quien propuso retira sus propuestas abiertas y libera su lugar; las de otras personas y las cerradas no se tocan', async () => {
+    await seedAuthored();
     await handleSuspendAccount(ctx, { uid: member }, facilitator);
-    expect(await flag('a1')).toBe(true);
-    expect(await flag('a2')).not.toBe(true);
+    for (const id of ['a1', 'a2']) {
+      expect(await closed(id)).toMatchObject({ isOpen: false, result: 'withdrawn' });
+      expect(((await closed(id))['closedAt'] as Timestamp).toDate().toISOString()).toBe('2026-09-01T15:00:00.000Z');
+    }
+    expect((await ctx.db.doc('amendmentSlots/s:s1').get()).exists).toBe(false);
+    expect((await ctx.db.doc('amendmentSlots/a:s2').get()).exists).toBe(false);
+    expect((await meta('s1'))['openAmendment']).toBeNull();
+    expect(await closed('a3')).toMatchObject({ isOpen: true, result: null });
+    expect((await ctx.db.doc('amendmentSlots/s:s3').get()).exists).toBe(true);
+    expect(await closed('a4')).toMatchObject({ isOpen: false, result: 'approved' });
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026): el retiro deja el evento withdrawn-suspended firmado por Facilitación y conserva el contenido y las posturas de otras personas', async () => {
+    const other = await seedAuthored();
+    await handleSuspendAccount(ctx, { uid: member }, facilitator);
+    const event = (await ctx.db.doc('amendments/a1/events/2').get()).data();
+    expect(event).toMatchObject({ seq: 2, kind: 'withdrawn-suspended', uid: facilitator, username: 'fabi', detail: { subjectUid: member, subjectUsername: 'ana' } });
+    expect((await ctx.db.doc('amendments/a1').get()).get('eventSeq')).toBe(2);
+    expect((await closed('a1'))['title']).toBe('Propuesta a1');
+    expect((await ctx.db.doc(`amendments/a1/stances/${other}`).get()).get('agreement')).toBe('active');
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026): otra cuenta puede abrir una propuesta en el lugar que dejó la cuenta suspendida', async () => {
+    const other = await seedAuthored();
+    expect(await handleOpenAmendment(ctx, { kind: 'change', sectionId: 's1', title: 'Nuevo', text: 'Texto nuevo.', motive: 'Motivo.' }, other)).toMatchObject({ ok: false, taken: true });
+    await handleSuspendAccount(ctx, { uid: member }, facilitator);
+    expect(await handleOpenAmendment(ctx, { kind: 'change', sectionId: 's1', title: 'Nuevo', text: 'Texto nuevo.', motive: 'Motivo.' }, other)).toMatchObject({ ok: true });
+    expect(await handleOpenAmendment(ctx, { kind: 'add', after: 's2', title: 'Añadida', text: 'Texto.', motive: 'Motivo.' }, other)).toMatchObject({ ok: true });
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026): si la transacción falla no se retira ninguna propuesta', async () => {
+    await seedAuthored();
+    await ctx.db.doc('amendments/a2').update({ eventSeq: 0 }); // el evento 1 ya existe: el commit falla por completo
+    await expect(handleSuspendAccount(ctx, { uid: member }, facilitator)).rejects.toThrow();
+    expect(await status(member)).toBe('active');
+    expect(await closed('a1')).toMatchObject({ isOpen: true, result: null });
+    expect((await ctx.db.doc('amendmentSlots/s:s1').get()).exists).toBe(true);
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-14 (004) · 14.7: reactivarla no reabre lo retirado y desmarca las abiertas marcadas de antes', async () => {
+    await seedAuthored();
+    await handleSuspendAccount(ctx, { uid: member }, facilitator);
+    await ctx.db.doc('amendments/a3').update({ authorUid: member, authorSuspended: true }); // marca de una suspensión anterior al retiro
     await handleReactivateAccount(ctx, { uid: member }, facilitator);
-    expect(await flag('a1')).toBe(false);
+    expect(await status(member)).toBe('active');
+    expect(await closed('a3')).toMatchObject({ isOpen: true, authorSuspended: false });
+    expect(await closed('a1')).toMatchObject({ isOpen: false, result: 'withdrawn' });
+    expect((await ctx.db.doc('amendmentSlots/s:s1').get()).exists).toBe(false);
   });
 });
 

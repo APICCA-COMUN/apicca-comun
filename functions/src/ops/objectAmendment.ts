@@ -4,6 +4,7 @@ import { Timestamp } from 'firebase-admin/firestore';
 import type { Ctx } from '../context';
 import { ApiError } from '../errors';
 import { readOpenAmendment, recordEvent } from '../amendmentStore';
+import { takeDailySlot } from '../rateLimit';
 import { readId } from './apiceInput';
 import { readReason } from './constitutionInput';
 
@@ -22,7 +23,10 @@ export async function handleObjectAmendment(ctx: Ctx, payload: Record<string, un
     const stance = await tx.get(stanceRef);
     if (stance.get('agreement') === 'active') throw new ApiError('object-with-agreement');
     if ((stance.get('openObjectionId') as string | null | undefined) != null) throw new ApiError('objection-already-open');
+    // Sin spec (análisis de seguridad del 29-11-2026): cuota diaria `stance`, cobrada solo si la op escribe.
+    const charge = await takeDailySlot(ctx, tx, 'stance', uid);
     const username = account.get('username') as string;
+    charge();
     const at = Timestamp.fromDate(ctx.now());
     tx.create(open.ref.collection('objections').doc(objectionId), {
       uid,

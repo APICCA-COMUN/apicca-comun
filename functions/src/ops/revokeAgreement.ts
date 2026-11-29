@@ -4,6 +4,7 @@ import { canTransitionAgreement, type AgreementState } from '../../../shared/dom
 import type { Ctx } from '../context';
 import { ApiError } from '../errors';
 import { readOpenAmendment, recordEvent } from '../amendmentStore';
+import { takeDailySlot } from '../rateLimit';
 import { readId } from './apiceInput';
 
 export async function handleRevokeAgreement(ctx: Ctx, payload: Record<string, unknown>, uid: string | null): Promise<Record<string, never>> {
@@ -19,6 +20,9 @@ export async function handleRevokeAgreement(ctx: Ctx, payload: Record<string, un
     const stance = await tx.get(stanceRef);
     const from = (stance.get('agreement') as AgreementState | undefined) ?? 'none';
     if (from !== 'active' || !canTransitionAgreement(from, 'revoked')) return;
+    // Sin spec (análisis de seguridad del 29-11-2026): cuota diaria `stance`, cobrada solo si la op escribe.
+    const charge = await takeDailySlot(ctx, tx, 'stance', uid);
+    charge();
     tx.update(stanceRef, { agreement: 'revoked' });
     recordEvent(ctx, tx, open, { kind: 'agreement-revoked', actor: { uid, username: account.get('username') as string } });
   });

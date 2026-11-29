@@ -137,3 +137,14 @@ describe('shared/domain/constitution/limits', () => {
     expect(res.linkErrors[0]).toContain('http://inseguro.org');
   });
 });
+
+describe('Sin spec (análisis de seguridad del 29-11-2026), RF-16 (004) · 16.3: lo aceptado es lo que la web pinta', () => {
+  it('rechaza el escape «\\]» que esconde un enlace http:// y el corchete que cruza líneas con una ruta interna', () => {
+    const escaped = validateConstitutionText('Mira [aquí\\](https://ok.org) y](http://evil.example/x)', 'comment');
+    expect(escaped.ok).toBe(false);
+    expect(escaped.linkErrors.join(' ')).toContain('http://evil.example/x');
+    const crossing = validateConstitutionText('Mira [aquí\n](/apices/abc)', 'comment');
+    expect(crossing.ok).toBe(false);
+    expect(crossing.linkErrors.join(' ')).toContain('/apices/abc');
+  });
+});

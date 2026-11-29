@@ -207,11 +207,22 @@ describe('editApice con ubicación', () => {
     expect(await edit(fabi, 2, { mode: 'set', lat: 1, lng: 1 })).toEqual({ ok: true, version: 3 });
   });
 
-  it('RF-1 (016) · 1.2: un miembro que no es la autora puede volverla aproximada o quitarla', async () => {
+  it('RF-1 (016) · 1.2: un miembro que no es la autora puede volverla aproximada', async () => {
     await edit(ana, 1, { mode: 'set', ...EXACT, precision: 'exact' });
     expect(await edit(beto, 2, { mode: 'precision', precision: 'approximate' })).toEqual({ ok: true, version: 3 });
     expect((await apice())['location']).toEqual({ ...ZONE, precision: 'approximate' });
-    expect(await edit(beto, 3, { mode: 'remove' })).toEqual({ ok: true, version: 4 });
+  });
+
+  it('Sin spec (decisión del 29-11-2026), RF-1 (016): un miembro que no es la autora no puede quitar la ubicación y no se purga nada; Facilitación sí', async () => {
+    await edit(ana, 1, { mode: 'set', ...EXACT, precision: 'exact' });
+    expect(await codeOf(edit(beto, 2, { mode: 'remove' }))).toBe('forbidden');
+    expect((await apice())['version']).toBe(2);
+    expect((await apice())['location']).toEqual({ ...EXACT, precision: 'exact', zone: CELL });
+    expect(await exactOf(2)).toEqual(EXACT);
+    // Aun con otros cambios de contenido, el rechazo es total.
+    expect(await codeOf(edit(beto, 2, { mode: 'remove' }, { name: 'Otro' }))).toBe('forbidden');
+    expect((await apice())['version']).toBe(2);
+    expect(await edit(fabi, 2, { mode: 'remove' })).toEqual({ ok: true, version: 3 });
     expect((await apice())['location']).toBeNull();
   });
 
@@ -219,7 +230,7 @@ describe('editApice con ubicación', () => {
     await edit(ana, 1, { mode: 'set', ...EXACT, precision: 'exact' });
     await edit(ana, 2, { mode: 'precision', precision: 'approximate' });
     expect(await exactOf(2)).toEqual(EXACT);
-    expect(await edit(beto, 3, { mode: 'remove' })).toEqual({ ok: true, version: 4 });
+    expect(await edit(ana, 3, { mode: 'remove' })).toEqual({ ok: true, version: 4 });
     for (const n of [1, 2, 3, 4]) expect(await exactOf(n)).toBeUndefined();
     // La versión 2 ya se había redactado a su zona al bajar a aproximada; la 1 no tenía ubicación.
     expect((await version(1))['location']).toBeNull();

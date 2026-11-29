@@ -2,7 +2,8 @@
 // necesidad del mapa), y el mapa, que se carga aparte, solo ayuda a marcar el punto. El punto exacto solo lo
 // recibe quien es autora o facilitadora (`exact`); para las demás personas no existe en pantalla.
 // RF-6 (002) · 6.1, 6.3: campos y avisos como bloques, radios con «choice» y botones como acciones secundarias.
-// RF-1 (016), RNF-1 (016), D-T5 (016): sin `mayRaise` no se fija un punto ni se vuelve exacta; quitar y «Aproximada» siguen.
+// RF-1 (016), RNF-1 (016), D-T5 (016): sin `mayRaise` no se fija un punto, no se vuelve exacta ni se quita (esto último,
+// Sin spec (decisión del 29-11-2026)); «Aproximada» sigue.
 // RF-12 (019) · 12.1, D-T6 (019): latitud y longitud usan el campo del formulario, con la etiqueta encima.
 // RF-5 (021) · 5.2, D-T14 (021): la zona la calcula el servidor; la vista previa de una aproximada no adelanta su centro.
 // RF-12 (024) · 12.1, D-T16 (024): `zones` llega al mapa para que abra sobre los ápices que la persona ve.
@@ -35,7 +36,7 @@ interface LocationPickerProps {
   error?: string | undefined;
   /** Mapa para marcar el punto; `null` lo quita y deja solo las coordenadas. */
   map?: ComponentType<PointMapProps> | null | undefined;
-  /** Si puede fijar un punto o volver exacta la ubicación: solo la autora y la facilitación (RF-1 (016)). */
+  /** Si puede fijar un punto, volver exacta la ubicación o quitarla: solo la autora y la facilitación (RF-1 (016); Sin spec (decisión del 29-11-2026)). */
   mayRaise?: boolean | undefined;
   /** Centros de zona de los ápices visibles, para que el mapa abra sobre ellos (RF-12 (024) · 12.1). */
   zones?: readonly Point[] | undefined;
@@ -117,7 +118,7 @@ export function LocationPicker({ stored, exact, value, onChange, error, map = La
         <p>{`Punto exacto: ${formatDegrees(exact.lat)}, ${formatDegrees(exact.lng)} (solo la autoría y la facilitación lo ven)`}</p>
       )}
 
-      {!mayRaise && <p className="block">Solo la autoría y la facilitación pueden fijar la ubicación o volverla exacta.</p>}
+      {!mayRaise && <p className="block">Solo la autoría y la facilitación pueden fijar la ubicación, volverla exacta o quitarla.</p>}
       <div className="content-form__field">
         <label htmlFor={`${id}-lat`}>Latitud</label>
         <input
@@ -171,6 +172,7 @@ export function LocationPicker({ stored, exact, value, onChange, error, map = La
             Conservar ubicación
           </button>
         ) : (
+          mayRaise &&
           (value.mode === 'set' || stored !== null) && (
             <button type="button" className="block action-secondary" onClick={() => onChange(stored !== null ? { mode: 'remove' } : KEEP_LOCATION)}>
               Quitar ubicación

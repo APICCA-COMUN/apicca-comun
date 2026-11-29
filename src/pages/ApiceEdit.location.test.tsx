@@ -85,12 +85,25 @@ describe('ApiceEdit · ubicación', () => {
     expect(calls[0]?.payload).not.toHaveProperty('location');
   });
 
-  it('RF-9 (001): quitar la ubicación se envía como «quitar»', async () => {
-    const { calls } = setup(beto);
+  it('RF-9 (001): la autora quita la ubicación y se envía como «quitar»', async () => {
+    const { calls } = setup(ana);
     await userEvent.click(screen.getByRole('button', { name: 'Quitar ubicación' }));
     await save();
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]?.payload).toMatchObject({ baseVersion: 2, location: { mode: 'remove' } });
+  });
+
+  it('Sin spec (decisión del 29-11-2026), RF-1 (016): la facilitación también ve «Quitar ubicación»; otra persona inscrita no', () => {
+    setup(beto);
+    expect(screen.queryByRole('button', { name: 'Quitar ubicación' })).toBeNull();
+  });
+
+  it('Sin spec (decisión del 29-11-2026), RF-1 (016): la facilitación quita la ubicación', async () => {
+    const { calls } = setup(fabi);
+    await userEvent.click(screen.getByRole('button', { name: 'Quitar ubicación' }));
+    await save();
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]?.payload).toMatchObject({ location: { mode: 'remove' } });
   });
 
   it('RF-9 (001): cambiar solo la precisión se envía como cambio de precisión', async () => {

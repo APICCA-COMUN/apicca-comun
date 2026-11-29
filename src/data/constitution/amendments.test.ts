@@ -85,10 +85,25 @@ describe('amendments.ts · deliberación y posturas', () => {
       { id: 'c2', data: { text: 'segundo', authorUid: 'u3', authorUsername: 'beto', createdAt: ts(20), editedAt: ts(25), version: 2, archived: false, archivedBy: null } },
       { id: 'c1', data: { text: 'primero', authorUid: 'u2', authorUsername: 'cris', createdAt: ts(10), editedAt: null, version: 1, archived: true, archivedBy: 'f1', archivedByUsername: 'fa', archivedAt: ts(30) } },
     ]);
-    const comments = collect<AmendmentComment[]>((cb) => createAmendmentsSource(fakeDb).onComments('a1', cb));
+    const comments = collect<AmendmentComment[]>((cb) => createAmendmentsSource(fakeDb).onComments('a1', cb, undefined, { includeArchived: true }));
     expect(comments.map((c) => c.id)).toEqual(['c1', 'c2']);
     expect(comments[0]).toMatchObject({ text: 'primero', archived: true, archivedBy: 'f1', archivedByUsername: 'fa', archivedAt: 30000 });
     expect(comments[1]).toMatchObject({ archived: false, archivedBy: null, editedAt: 25000, version: 2 });
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-9 (004) · 9.2: sin moderar, la consulta pide solo los no archivados, por createdAt; moderando, todos', () => {
+    fake.set('amendments/a1/comments', [
+      { id: 'c1', data: { text: 'visible', authorUid: 'u2', authorUsername: 'cris', createdAt: ts(10), editedAt: null, version: 1, archived: false, archivedBy: null } },
+      { id: 'c2', data: { text: 'archivado', authorUid: 'u3', authorUsername: 'beto', createdAt: ts(20), editedAt: null, version: 1, archived: true, archivedBy: 'f1', archivedByUsername: 'fa', archivedAt: ts(30) } },
+    ]);
+    const source = createAmendmentsSource(fakeDb);
+    expect(collect<AmendmentComment[]>((cb) => source.onComments('a1', cb)).map((c) => c.id)).toEqual(['c1']);
+    expect(fake.queries[0]?.cs).toEqual([
+      { t: 'where', field: 'archived', op: '==', value: false },
+      { t: 'orderBy', field: 'createdAt', direction: 'asc' },
+    ]);
+    expect(collect<AmendmentComment[]>((cb) => source.onComments('a1', cb, undefined, { includeArchived: true })).map((c) => c.id)).toEqual(['c1', 'c2']);
+    expect(fake.queries[1]?.cs).toEqual([{ t: 'orderBy', field: 'createdAt', direction: 'asc' }]);
   });
 
   it('RF-11 (004) · 11.1: las posturas llevan el acuerdo, la revisión en que se dio y la objeción abierta', () => {

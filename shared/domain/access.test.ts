@@ -88,7 +88,7 @@ describe('shared/domain/access · ubicación (spec 016)', () => {
   const states = Object.keys(APICE_STATES) as (keyof typeof APICE_STATES)[];
   const allowed = new Set(['author', 'facilitator']);
   for (const actor of Object.keys(APICE_ACTORS) as (keyof typeof APICE_ACTORS)[]) {
-    it(`RF-1 (016) · 1.1: ${actor} ${allowed.has(actor) ? 'puede' : 'no puede'} fijar o volver exacta la ubicación`, () => {
+    it(`RF-1 (016) · 1.1: ${actor} ${allowed.has(actor) ? 'puede' : 'no puede'} fijar, volver exacta o quitar la ubicación (quitar: Sin spec (decisión del 29-11-2026))`, () => {
       for (const state of states) {
         expect(canSetLocation(APICE_ACTORS[actor].viewer, apiceFor(state, actor))).toBe(allowed.has(actor));
       }

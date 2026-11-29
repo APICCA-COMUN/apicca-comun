@@ -38,7 +38,8 @@ function renderInline(inline: Inline) {
     case 'link': {
       const children = <Inlines inlines={inline.children} />;
       if (isInternalPath(inline.href)) return <Link href={inline.href}>{children}</Link>;
-      if (/^https?:\/\//i.test(inline.href)) {
+      // Sin spec (análisis de seguridad del 29-11-2026), RF-14 (003) · 14.1: el servidor solo admite https; `http://` queda como texto.
+      if (/^https:\/\//i.test(inline.href)) {
         return (
           <a href={inline.href} target="_blank" rel="noopener noreferrer">
             {children}

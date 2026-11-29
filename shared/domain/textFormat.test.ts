@@ -1,6 +1,7 @@
 // Pruebas del formato de texto. Gramática cerrada: párrafos, listas, negrita, cursiva y enlaces;
 // lo demás es literal.
 import { describe, expect, it } from 'vitest';
+import { parseMarkdown, type Inline } from './docs/markdown';
 import { excerpt, parseText, plainText, validateText } from './textFormat';
 
 const text = (t: string) => ({ type: 'text', text: t });
@@ -185,5 +186,54 @@ describe('shared/domain/textFormat · texto sin formato y marcado literal', () =
     expect(parseText('![foto](https://x/f.png)')).toEqual(
       p([text('!'), { type: 'link', url: 'https://x/f.png', children: [text('foto')] }]),
     );
+  });
+});
+
+describe('shared/domain/textFormat · lo aceptado es lo que se pinta (Sin spec (análisis de seguridad del 29-11-2026), RF-14 (003) · 14.1)', () => {
+  const hrefsOf = (t: string) => {
+    const out: string[] = [];
+    const walk = (inlines: Inline[]) =>
+      inlines.forEach((i) => {
+        if (i.type === 'link') out.push(i.href);
+        if ('children' in i) walk(i.children);
+      });
+    parseMarkdown(t).forEach((b) => (b.type === 'list' ? b.items.forEach((it) => walk(it.children)) : b.type === 'code' ? undefined : walk(b.children)));
+    return out;
+  };
+
+  it('un escape «\\]» dentro del texto no esconde un enlace http:// que la web sí pinta', () => {
+    const t = 'Mira [aquí\\](https://ok.org) y](http://evil.example/x)';
+    expect(hrefsOf(t)).toEqual(['http://evil.example/x']);
+    const result = validateText(t);
+    expect(result.ok).toBe(false);
+    expect(result.errors).toContainEqual({ link: 'http://evil.example/x', reason: expect.stringContaining('https://') });
+  });
+
+  it('un salto de línea dentro del corchete no esconde una ruta interna que la web sí pinta', () => {
+    const t = 'Mira [aquí\n](/apices/abc)';
+    expect(hrefsOf(t)).toEqual(['/apices/abc']);
+    const result = validateText(t);
+    expect(result.ok).toBe(false);
+    expect(result.errors).toContainEqual({ link: '/apices/abc', reason: expect.stringContaining('https://') });
+  });
+
+  it('http:// directo, ruta interna y esquemas raros se rechazan; no se repite el error que ya vio el primer recorrido', () => {
+    expect(validateText('[a](http://x.org)').errors).toHaveLength(1);
+    expect(validateText('[a](/ruta)').ok).toBe(false);
+    expect(validateText('[a](//otro.example)').ok).toBe(false);
+    expect(validateText('[a](javascript:alert(1))').ok).toBe(false);
+    expect(validateText('- [a\n  ](http://x.org)').ok).toBe(false);
+    expect(validateText('**[a\n](http://x.org)**').ok).toBe(false);
+  });
+
+  it('los enlaces https:// bien escritos, con escapes o en varias líneas, siguen pasando', () => {
+    expect(validateText('Mira [aquí\\]](https://ok.org) y [otro](HTTPS://ok.org/x)').ok).toBe(true);
+    expect(validateText('[a\nb](https://ok.org)').ok).toBe(true);
+    expect(validateText('Texto con [corchetes] y (paréntesis) sueltos.').ok).toBe(true);
+  });
+
+  it('si la web no puede pintar el texto como formato (parseMarkdown lanza), no hay enlaces que comprobar más allá del primer recorrido', () => {
+    expect(() => parseMarkdown('**sin cerrar [a](https://ok.org)')).toThrow();
+    expect(validateText('**sin cerrar [a](https://ok.org)').ok).toBe(true);
   });
 });

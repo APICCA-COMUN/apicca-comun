@@ -51,6 +51,8 @@ type Composer = { mode: 'new' } | { mode: 'edit'; comment: DeliberationComment }
 export function AmendmentView({ id, source = firestoreAmendmentsSource, client = api, settle }: Props) {
   const session = useSession();
   const active = session.status === 'person';
+  // Los comentarios archivados solo los lee Facilitación (y su autora); las demás cuentas piden solo los visibles (RF-9 (004) · 9.2).
+  const moderates = session.status === 'person' && session.role === 'facilitator';
   const [ready, setReady] = useState(false);
   const [amendment, setAmendment] = useState<Amendment | null>(null);
   const [revisions, setRevisions] = useState<AmendmentRevision[]>([]);
@@ -83,7 +85,7 @@ export function AmendmentView({ id, source = firestoreAmendmentsSource, client =
           setReady(true);
         }),
         source.onRevisions(id, setRevisions),
-        source.onComments(id, setComments),
+        source.onComments(id, setComments, undefined, { includeArchived: moderates }),
         source.onStances(id, setStances),
         source.onObjections(id, setObjections),
       );
@@ -92,7 +94,7 @@ export function AmendmentView({ id, source = firestoreAmendmentsSource, client =
       cancelled = true;
       stops.forEach((stop) => stop());
     };
-  }, [active, id, source, settle]);
+  }, [active, moderates, id, source, settle]);
 
   if (session.status === 'loading') return <p>Cargando…</p>;
   if (session.status === 'suspended') return <SuspendedNotice />;

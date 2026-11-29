@@ -6,7 +6,9 @@ import { hashToken } from '../invitationToken';
 import { clearEmulators, createTestCtx, seedAccount, type TestCtx } from '../testing';
 import { handleCancelInvitation } from './cancelInvitation';
 import { handleInspectInvitation } from './inspectInvitation';
+import { withOrigin } from '../rateLimit';
 import { handleInvite } from './invite';
+import { handleRegister } from './register';
 
 const keyOf = (email: string) => createHash('sha256').update(email).digest('hex');
 const tokenOf = (link: unknown) => (link as { link: string }).link.replace('/registro/', '');
@@ -26,7 +28,7 @@ let facilitator: string;
 
 beforeEach(async () => {
   await clearEmulators();
-  ctx = createTestCtx({ now: new Date('2026-09-01T15:00:00Z') });
+  ctx = withOrigin(createTestCtx({ now: new Date('2026-09-01T15:00:00Z') }), '203.0.113.7', 'sal-de-prueba');
   facilitator = (await seedAccount(ctx, { username: 'fabi', role: 'facilitator' })).uid;
 });
 
@@ -100,5 +102,23 @@ describe('inspectInvitation', () => {
       email: 'ana@ejemplo.org',
       accountExists: false,
     });
+  });
+});
+
+describe('inspectInvitation · cuota por origen', () => {
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-2 (001): 30 llamadas por hora por origen; la 31 es rate-limited y otro origen sigue pudiendo', async () => {
+    const token = 'x'.repeat(32);
+    for (let i = 0; i < 30; i += 1) expect(await codeOf(handleInspectInvitation(ctx, { token }, null))).toBe('invitation-not-found');
+    expect(await codeOf(handleInspectInvitation(ctx, { token }, null))).toBe('rate-limited');
+    expect(await codeOf(handleInspectInvitation(withOrigin(ctx, '203.0.113.8', 'sal-de-prueba'), { token }, null))).toBe('invitation-not-found');
+    // La regla de `register` es otra clave: no se ve afectada.
+    expect(await codeOf(handleRegister(ctx, { token, password: 'una-clave-larga', name: 'Ana', username: 'ana' }, null))).toBe('invitation-not-found');
+    ctx.setNow(new Date('2026-09-01T16:00:00Z'));
+    expect(await codeOf(handleInspectInvitation(ctx, { token }, null))).toBe('invitation-not-found');
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-2 (001): una solicitud mal formada no gasta cupo', async () => {
+    for (let i = 0; i < 40; i += 1) expect(await codeOf(handleInspectInvitation(ctx, { token: '' }, null))).toBe('invalid-request');
+    expect(await codeOf(handleInspectInvitation(ctx, { token: 'x'.repeat(32) }, null))).toBe('invitation-not-found');
   });
 });

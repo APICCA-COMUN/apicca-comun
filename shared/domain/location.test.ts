@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PRECISION, raisesLocation, readLocation, readZone, validateCoordinates, ZONE_RESOLUTION } from './location';
+import { DEFAULT_PRECISION, raisesLocation, readLocation, requiresLocationAuthority, readZone, validateCoordinates, ZONE_RESOLUTION } from './location';
 import { isErrorCode } from './messages';
 
 describe('shared/domain/location · validateCoordinates', () => {
@@ -114,5 +114,21 @@ describe('shared/domain/location · raisesLocation (spec 016)', () => {
     expect(raisesLocation('exact', { mode: 'keep' })).toBe(false);
     expect(raisesLocation('exact', { mode: 'precision', precision: 'approximate' })).toBe(false);
     expect(raisesLocation('exact', { mode: 'precision', precision: 'exact' })).toBe(false);
+  });
+});
+
+describe('shared/domain/location · requiresLocationAuthority (Sin spec (decisión del 29-11-2026))', () => {
+  it('RF-1 (016): fijar, volver exacta y quitar exigen ser autora o Facilitación', () => {
+    expect(requiresLocationAuthority(null, { mode: 'set', precision: 'approximate' })).toBe(true);
+    expect(requiresLocationAuthority('approximate', { mode: 'precision', precision: 'exact' })).toBe(true);
+    for (const current of [null, 'approximate', 'exact'] as const) {
+      expect(requiresLocationAuthority(current, { mode: 'remove' })).toBe(true);
+    }
+  });
+
+  it('RF-1 (016) · 1.2: conservar o volver aproximada siguen abiertas a quien edita', () => {
+    expect(requiresLocationAuthority('exact', { mode: 'keep' })).toBe(false);
+    expect(requiresLocationAuthority('exact', { mode: 'precision', precision: 'approximate' })).toBe(false);
+    expect(requiresLocationAuthority('exact', { mode: 'precision', precision: 'exact' })).toBe(false);
   });
 });

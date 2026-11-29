@@ -29,15 +29,16 @@ beforeEach(async () => {
 });
 
 describe('reactivateAccount y propuestas', () => {
-  it('RF-14 (004) · 14.5: quien propuso, suspendida, no revisa ni retira; reactivada, vuelve a poder', async () => {
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-14 (004) · 14.5: quien propuso, suspendida, no revisa ni retira; sus propuestas quedaron retiradas y reactivarla no las reabre', async () => {
     await handleSuspendAccount(ctx, { uid: ana }, fabi);
     expect(await codeOf(handleReviseAmendment(ctx, body, ana))).toBe('account-suspended');
     expect(await codeOf(handleWithdrawAmendment(ctx, { amendmentId: 'a1' }, ana))).toBe('account-suspended');
-    await handleReactivateAccount(ctx, { uid: ana }, fabi);
-    expect(await handleReviseAmendment(ctx, body, ana)).toEqual({ ok: true, revisionNo: 2 });
-    await handleWithdrawAmendment(ctx, { amendmentId: 'a1' }, ana);
     expect(await ctx.db.doc('amendments/a1').get()).toMatchObject({ exists: true });
+    expect((await ctx.db.doc('amendments/a1').get()).data()).toMatchObject({ isOpen: false, result: 'withdrawn' });
+    await handleReactivateAccount(ctx, { uid: ana }, fabi);
+    expect(await codeOf(handleReviseAmendment(ctx, body, ana))).toBe('amendment-closed');
     expect((await ctx.db.doc('amendments/a1').get()).get('isOpen')).toBe(false);
+    expect((await ctx.db.doc('amendmentSlots/s:s1').get()).exists).toBe(false);
   });
 
   it('RF-14 (004) · 14.6: reactivar no restituye el acuerdo ni la objeción retirados', async () => {
@@ -48,7 +49,8 @@ describe('reactivateAccount y propuestas', () => {
     expect((await ctx.db.doc(`amendments/a1/stances/${beto}`).get()).data()).toMatchObject({ agreement: 'withdrawn', withdrawnReason: 'inactive' });
     expect((await ctx.db.doc('amendments/a2/objections/o1').get()).data()).toMatchObject({ status: 'withdrawn', closedBy: 'inactive' });
     expect((await ctx.db.doc(`amendments/a2/stances/${ana}`).get()).get('openObjectionId')).toBeNull();
-    expect((await ctx.db.doc('amendments/a1').get()).get('isOpen')).toBe(true);
+    expect((await ctx.db.doc('amendments/a1').get()).get('isOpen')).toBe(false); // la retiró la suspensión de ana y no se reabre
+    expect((await ctx.db.doc('amendments/a2').get()).get('isOpen')).toBe(true);
   });
 
   it('RF-14 (004) · 14.8: el acuerdo implícito de quien propone vuelve a contar tras reactivarla (la cuenta se relee en cada cierre)', async () => {

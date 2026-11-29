@@ -6,6 +6,7 @@ import { Timestamp } from 'firebase-admin/firestore';
 import { checkProposedContent, dueAt, slotKeyOf, CONSTITUTION_LIMITS } from '../../../shared/domain/constitution';
 import { requireActor } from '../access';
 import { appendEvent, takeSlot } from '../amendmentStore';
+import { takeDailySlot } from '../rateLimit';
 import type { Ctx } from '../context';
 import { ApiError } from '../errors';
 import { readId } from './apiceInput';
@@ -51,9 +52,14 @@ export async function handleOpenAmendment(ctx: Ctx, payload: Record<string, unkn
     }
     const open = await tx.get(ctx.db.collection('amendments').where('isOpen', '==', true).count());
     if (open.data().count >= CONSTITUTION_LIMITS.openAmendments) throw new ApiError('amendment-limit');
+    // Sin spec (análisis de seguridad del 29-11-2026): tope de propuestas abiertas por cuenta y cuota diaria (`amendment`).
+    const mine = await tx.get(ctx.db.collection('amendments').where('isOpen', '==', true).where('authorUid', '==', actor.uid).count());
+    if (mine.data().count >= CONSTITUTION_LIMITS.openAmendmentsPerAuthor) throw new ApiError('amendment-author-limit');
+    const slotCharge = await takeDailySlot(ctx, tx, 'amendment', actor.uid);
     // `takeSlot` escribe al tomar la cerradura: va después de todas las lecturas.
     const slot = await takeSlot(ctx, tx, slotKey, ref.id);
     if (!slot.ok) return slot;
+    slotCharge();
 
     const openedAt = ctx.now();
     const closesAt = Timestamp.fromMillis(dueAt(openedAt.getTime()));

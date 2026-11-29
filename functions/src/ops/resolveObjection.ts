@@ -5,6 +5,7 @@ import { canTransitionObjection, type ObjectionStatus } from '../../../shared/do
 import type { Ctx } from '../context';
 import { ApiError } from '../errors';
 import { readOpenAmendment, recordEvent } from '../amendmentStore';
+import { takeDailySlot } from '../rateLimit';
 import { readId } from './apiceInput';
 
 /** Cierra la objeción propia como `resolved` o `withdrawn`; lo comparten `resolveObjection` y `withdrawObjection`. */
@@ -32,6 +33,9 @@ export async function closeOwnObjection(
     if (objection.get('uid') !== uid) throw new ApiError('forbidden');
     if (!canTransitionObjection(objection.get('status') as ObjectionStatus, to)) throw new ApiError('invalid-request');
     if (typeof given === 'number' && given > open.amendment.revisionNo) throw new ApiError('invalid-request');
+    // Sin spec (análisis de seguridad del 29-11-2026): cuota diaria `stance`, cobrada solo si la op escribe.
+    const charge = await takeDailySlot(ctx, tx, 'stance', uid);
+    charge();
     tx.update(objectionRef, {
       status: to,
       closedAt: Timestamp.fromDate(ctx.now()),

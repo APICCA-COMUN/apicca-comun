@@ -13,6 +13,7 @@ import { handleEditApice } from './ops/editApice';
 import { handleInvite } from './ops/invite';
 import { handleRegister } from './ops/register';
 import { handleSetVisibility } from './ops/setVisibility';
+import { withOrigin } from './rateLimit';
 import { clearEmulators, createTestCtx, seedAccount, type TestCtx } from './testing';
 import { clearBucket } from './testing/storageKit';
 
@@ -33,7 +34,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await clearEmulators();
-  ctx = createTestCtx({ now: new Date('2026-09-01T15:00:00Z') });
+  // `register` cobra una cuota por origen (Sin spec (análisis de seguridad del 29-11-2026)): el contexto lleva uno.
+  ctx = withOrigin(createTestCtx({ now: new Date('2026-09-01T15:00:00Z') }), '203.0.113.7', 'sal-de-prueba');
   await clearBucket(ctx);
 });
 

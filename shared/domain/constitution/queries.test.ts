@@ -4,6 +4,7 @@ import { LIMITS } from '../limits';
 import {
   CLOSED_PAGE_SIZE,
   closedAmendmentsQuery,
+  commentsQuery,
   DOCUMENTS_PAGE_SIZE,
   documentsQuery,
   dueAmendmentsQuery,
@@ -55,5 +56,14 @@ describe('constitución · consultas declaradas', () => {
 
   it('RF-5 (004) · 5.7: los archivados se piden aparte, con la misma forma', () => {
     expect(documentsQuery({ archived: true }).conditions).toEqual([{ field: 'isArchived', op: '==', value: true }]);
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-9 (004) · 9.2: los comentarios visibles piden archived == false por createdAt; los de Facilitación, todos', () => {
+    expect(commentsQuery({ includeArchived: false })).toEqual({
+      collection: 'comments',
+      conditions: [{ field: 'archived', op: '==', value: false }],
+      orderBy: { field: 'createdAt', direction: 'asc' },
+    });
+    expect(commentsQuery({ includeArchived: true }).conditions).toEqual([]);
   });
 });

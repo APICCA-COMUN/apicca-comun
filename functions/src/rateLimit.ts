@@ -17,6 +17,10 @@ const DAY_MS = 24 * HOUR_MS;
 export const ENROLLMENT_PER_IP_PER_HOUR = 5;
 export const ENROLLMENT_PER_DAY = 200;
 export const DAILY_KEY = 'enrollment-total';
+// Sin spec (análisis de seguridad del 29-11-2026), RF-2 (001), RF-8 (016) · 8.1: `inspectInvitation` y `register` no piden sesión;
+// solo tienen tope por origen y por hora. Sin tope global: uno global dejaría a cualquiera bloquear el registro de todas las personas.
+export const INSPECT_INVITATION_PER_IP_PER_HOUR = 30;
+export const REGISTER_PER_IP_PER_HOUR = 10;
 
 interface Rule {
   key: string;
@@ -80,6 +84,20 @@ export async function consumeEnrollmentSlot(ctx: Ctx): Promise<void> {
   ]);
 }
 
+/**
+ * Sin spec (análisis de seguridad del 29-11-2026), RF-2 (001): cupo por origen de `inspectInvitation` (30 por hora).
+ * Se cobra antes de leer nada, en su propia transacción como el de la inscripción: un intento que falla también cuenta,
+ * que es lo que frena a quien prueba tokens al azar.
+ */
+export async function consumeInspectInvitationSlot(ctx: Ctx): Promise<void> {
+  await consume(ctx, [{ key: `inspect-invitation-ip-${originOf(ctx)}`, limit: INSPECT_INVITATION_PER_IP_PER_HOUR, windowMs: HOUR_MS }]);
+}
+
+/** Sin spec (análisis de seguridad del 29-11-2026), RF-2 (001), RF-8 (016) · 8.1: cupo por origen de `register` (10 por hora); clave aparte de la anterior. */
+export async function consumeRegisterSlot(ctx: Ctx): Promise<void> {
+  await consume(ctx, [{ key: `register-ip-${originOf(ctx)}`, limit: REGISTER_PER_IP_PER_HOUR, windowMs: HOUR_MS }]);
+}
+
 /** RF-3 (009) · 3.3, RNF-5 (009), RF-3 (017): cupo de 10 hilos nuevos por persona en 24 horas (D-T4 (009)), dentro de `tx`. */
 export function takeThreadSlot(ctx: Ctx, tx: Transaction, uid: string): Promise<SlotCharge> {
   return takeSlotInTx(ctx, tx, { key: `forum-thread-${uid}`, limit: FORUM_LIMITS.threadsPerDay, windowMs: DAY_MS });
@@ -87,7 +105,7 @@ export function takeThreadSlot(ctx: Ctx, tx: Transaction, uid: string): Promise<
 
 /** RF-7 (016) · 7.1, D-5 (016): topes por persona y por día de cada tipo de escritura. */
 /** D-T3 (010): `action` cuenta las Acciones Comunes propuestas; sumarse, retirarse y cambiarlas cuentan como `edit`. */
-export const DAILY_QUOTAS = { reply: 50, comment: 50, apice: 10, edit: 100, action: 10 } as const;
+export const DAILY_QUOTAS = { reply: 50, comment: 50, apice: 10, edit: 100, action: 10, amendment: 5, stance: 50 } as const;
 
 const dailyRule = (kind: keyof typeof DAILY_QUOTAS, uid: string): Rule => ({ key: `daily-${kind}-${uid}`, limit: DAILY_QUOTAS[kind], windowMs: DAY_MS });
 

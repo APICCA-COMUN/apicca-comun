@@ -46,6 +46,7 @@ describe('shared/domain/messages', () => {
     'amendment-closed',
     'amendment-unchanged',
     'amendment-limit',
+    'amendment-author-limit',
     'not-amendment-author',
     'own-amendment',
     'agree-with-objection',
@@ -61,6 +62,8 @@ describe('shared/domain/messages', () => {
     }
     expect(MESSAGES['amendment-limit']).toMatch(/se alcanzó el máximo/i);
     expect(MESSAGES['amendment-limit']).toMatch(/100/);
+    // Sin spec (análisis de seguridad del 29-11-2026): tope de 3 propuestas abiertas por cuenta.
+    expect(MESSAGES['amendment-author-limit']).toMatch(/3 propuestas abiertas/);
   });
 
   it('RF-3 (018) · 3.2: una solicitud ya resuelta tiene el texto de D-3 (018)', () => {

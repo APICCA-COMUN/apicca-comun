@@ -94,6 +94,15 @@ describe('ConstitutionDocument', () => {
     expect(visita.onVersions).not.toHaveBeenCalled();
   });
 
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-5 (004) · 5.2: el historial de un documento archivado lo pide solo quien facilita', () => {
+    const activa = setup(doc({ isArchived: true }), ana);
+    expect(activa.onVersions).not.toHaveBeenCalled();
+    cleanup();
+    const facilita = setup(doc({ isArchived: true }), fabi);
+    expect(facilita.onVersions).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('list', { name: 'Historial de versiones' }).querySelectorAll('li')).toHaveLength(2);
+  });
+
   it('RF-5 (004) · 5.5: quien facilita edita; «Guardar cambios» es el único botón azul y solo al haber cambios, con baseVersion', async () => {
     const user = userEvent.setup();
     const s = setup(doc(), fabi);

@@ -82,7 +82,8 @@ describe('rateLimit', () => {
 describe('rateLimit · cuotas diarias por persona', () => {
   it('RF-7 (016) · 7.1: los topes son 50 respuestas, 50 comentarios, 10 ápices (D-5 (016)) y 100 ediciones (D-2 (018))', () => {
     // RNF-5 (010), D-T3 (010): las Acciones Comunes suman su cuota de 10 propuestas.
-    expect(DAILY_QUOTAS).toEqual({ reply: 50, comment: 50, apice: 10, edit: 100, action: 10 });
+    // Sin spec (análisis de seguridad del 29-11-2026): `amendment` cuenta propuestas abiertas; `stance`, acuerdos y objeciones.
+    expect(DAILY_QUOTAS).toEqual({ reply: 50, comment: 50, apice: 10, edit: 100, action: 10, amendment: 5, stance: 50 });
   });
 
   for (const kind of ['reply', 'comment', 'apice', 'edit'] as const) {

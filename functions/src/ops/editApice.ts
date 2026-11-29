@@ -1,7 +1,7 @@
 // RF-2 (018), D-T6 (018), D-T7 (018): cobra una unidad del cupo diario de ediciones.
 // RF-10 (001), RF-9 (001), RF-1 (016) · Editar el contenido y el estado de un ápice con `baseVersion` (D-T5 (001)): versión nueva, conflicto o sin cambios.
 import { canEdit, canSetLocation } from '../../../shared/domain/access';
-import { raisesLocation } from '../../../shared/domain/location';
+import { requiresLocationAuthority } from '../../../shared/domain/location';
 import { isNoopEdit } from '../../../shared/domain/versions';
 import { requireActor, type Actor } from '../access';
 import { saveVersion, type CurrentApice, type LocationChange, type SaveVersionResult, type StoredContent } from '../apiceStore';
@@ -18,8 +18,8 @@ export const toEditResult = (result: SaveVersionResult): EditResult =>
   result.ok ? result : { ok: false, conflict: true, current: result.current };
 
 /**
- * Archivado y permisos, dentro de la transacción (RF-10 (001), RF-14 (001)). Fijar una ubicación o volverla exacta
- * es solo de la autora o de Facilitación (RF-1 (016), D-T2 (016)).
+ * Archivado y permisos, dentro de la transacción (RF-10 (001), RF-14 (001)). Fijar una ubicación, volverla exacta o
+ * quitarla es solo de la autora o de Facilitación (RF-1 (016), D-T2 (016); quitarla, Sin spec (decisión del 29-11-2026)).
  */
 export const checkEditable =
   (actor: Actor, change: LocationChange = { mode: 'keep' }) =>
@@ -27,7 +27,7 @@ export const checkEditable =
     if (current.isArchived) throw new ApiError('apice-archived');
     const viewer = { uid: actor.uid, role: actor.role, status: actor.status };
     if (!canEdit(viewer, current)) throw new ApiError('forbidden');
-    if (raisesLocation(current.location?.precision ?? null, change) && !canSetLocation(viewer, current)) {
+    if (requiresLocationAuthority(current.location?.precision ?? null, change) && !canSetLocation(viewer, current)) {
       throw new ApiError('forbidden');
     }
   };

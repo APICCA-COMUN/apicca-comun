@@ -1,6 +1,7 @@
 // RF-5 (001) · Suspender una cuenta: surte efecto de inmediato (D-T3 (001)); su nombre de usuario y contenido se conservan.
 // RF-14 (004) · 14.1, 14.7, RNF-1 (004), D-T9 (004) · En la misma transacción se retiran sus acuerdos y objeciones abiertas
-// y se marcan sus propuestas abiertas con `authorSuspended`. RF-7 (016) · 7.3, RF-4 (017): sus reservas de subida se
+// y se retiran sus propuestas abiertas (Sin spec, análisis de seguridad del 29-11-2026: antes solo se marcaban con
+// `authorSuspended` y su lugar quedaba tomado sin que nadie pudiera cerrarlas). RF-7 (016) · 7.3, RF-4 (017): sus reservas de subida se
 // borran en esa misma transacción, así que no sobreviven al cambio de estado. RF-9 (010), D-T6 (010): sus participaciones en
 // Acciones Comunes se ocultan y lo que propuso sale de la lista, sin borrar nada.
 import { canSuspend } from '../../../shared/domain/access';

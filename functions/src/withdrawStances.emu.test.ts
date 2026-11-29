@@ -63,4 +63,19 @@ describe('withdrawStances', () => {
     expect(event).toMatchObject({ seq: 2, kind: 'stance-withdrawn-inactive', uid: dani, username: 'dani' });
     expect((await ctx.db.doc('amendments/a1').get()).get('eventSeq')).toBe(2);
   });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026): el plan incluye las propuestas abiertas propias (5 escrituras cada una) y al aplicarlo las retira', async () => {
+    const plan = await ctx.db.runTransaction((tx) => planStanceWithdrawals(ctx, tx, ana, 'ana'));
+    expect(plan.withdrawals).toEqual([]);
+    expect(plan.authored.map((open) => open.amendment.id).sort()).toEqual(['a1', 'a2']);
+    expect(plan.writeCount).toBe(10);
+    expect((await ctx.db.doc('amendments/a1').get()).get('isOpen')).toBe(true);
+    await ctx.db.runTransaction(async (tx) => {
+      const again = await planStanceWithdrawals(ctx, tx, ana, 'ana');
+      applyStanceWithdrawals(ctx, tx, again, { uid: dani, username: 'dani' });
+    });
+    expect((await ctx.db.doc('amendments/a1').get()).data()).toMatchObject({ isOpen: false, result: 'withdrawn', eventSeq: 2 });
+    expect((await ctx.db.doc('amendments/a3').get()).get('result')).toBe('approved');
+    expect((await ctx.db.doc('amendments/a1/events/2').get()).data()).toMatchObject({ kind: 'withdrawn-suspended', uid: dani, detail: { subjectUid: ana, subjectUsername: 'ana' } });
+  });
 });

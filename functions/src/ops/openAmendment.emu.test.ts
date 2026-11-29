@@ -127,3 +127,60 @@ describe('openAmendment · máximo de 100', () => {
     expect((await handleOpenAmendment(ctx, change, ana)).ok).toBe(true);
   });
 });
+
+describe('openAmendment · tope por cuenta y cuota diaria', () => {
+  const seedMany = async (count: number) => {
+    await seedConstitution(ctx, { isOpen: true, sections: Array.from({ length: count }, (_, i) => ({ id: `t${i + 1}` })) });
+  };
+  const changeOf = (sectionId: string) => ({ ...change, sectionId });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-16 (004) · 16.4: una cuenta con 3 propuestas abiertas recibe amendment-author-limit y otra cuenta sí abre', async () => {
+    await seedMany(6);
+    for (const id of ['t1', 't2', 't3']) expect((await handleOpenAmendment(ctx, changeOf(id), ana)).ok).toBe(true);
+    expect(await codeOf(handleOpenAmendment(ctx, changeOf('t4'), ana))).toBe('amendment-author-limit');
+    expect((await ctx.db.collection('amendments').get()).size).toBe(3);
+    expect((await ctx.db.doc('amendmentSlots/s:t4').get()).exists).toBe(false);
+    expect((await handleOpenAmendment(ctx, changeOf('t4'), beto)).ok).toBe(true);
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-16 (004) · 16.4: al cerrarse una de las suyas la cuenta vuelve a poder abrir; las cerradas no cuentan', async () => {
+    await seedMany(6);
+    const first = await handleOpenAmendment(ctx, changeOf('t1'), ana);
+    await handleOpenAmendment(ctx, changeOf('t2'), ana);
+    await handleOpenAmendment(ctx, changeOf('t3'), ana);
+    await seedAmendment(ctx, { id: 'cerrada', sectionId: 't5', author: { uid: ana, username: 'ana' }, isOpen: false, result: 'rejected' });
+    expect(await codeOf(handleOpenAmendment(ctx, changeOf('t4'), ana))).toBe('amendment-author-limit');
+    if (!first.ok) throw new Error('debía abrir');
+    await ctx.db.doc(`amendments/${first.id}`).update({ isOpen: false, result: 'withdrawn' });
+    expect((await handleOpenAmendment(ctx, changeOf('t4'), ana)).ok).toBe(true);
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026), RF-16 (004) · 16.4: el tope por cuenta se mide también al añadir', async () => {
+    await seedMany(2);
+    for (const id of ['x1', 'x2', 'x3']) await seedAmendment(ctx, { id, kind: 'add', after: id, author: { uid: ana, username: 'ana' } });
+    expect(await codeOf(handleOpenAmendment(ctx, { kind: 'add', after: 't1', title: 'Nueva', text: 'Texto.', motive: 'Motivo.' }, ana))).toBe('amendment-author-limit');
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026): la propuesta 6 del día se rechaza con rate-limited aunque las anteriores ya hayan cerrado, y no escribe', async () => {
+    await seedMany(7);
+    for (let i = 1; i <= 5; i += 1) {
+      const opened = await handleOpenAmendment(ctx, changeOf(`t${i}`), ana);
+      if (!opened.ok) throw new Error('debía abrir');
+      await ctx.db.doc(`amendments/${opened.id}`).update({ isOpen: false, result: 'withdrawn' });
+    }
+    expect(await codeOf(handleOpenAmendment(ctx, changeOf('t6'), ana))).toBe('rate-limited');
+    expect((await ctx.db.collection('amendments').get()).size).toBe(5);
+    expect((await ctx.db.doc('amendmentSlots/s:t6').get()).exists).toBe(false);
+    expect((await ctx.db.doc(`rateLimits/daily-amendment-${ana}`).get()).get('count')).toBe(5);
+    expect((await handleOpenAmendment(ctx, changeOf('t6'), beto)).ok).toBe(true);
+    ctx.setNow(new Date(OPENED.getTime() + 25 * 3600 * 1000));
+    expect((await handleOpenAmendment(ctx, changeOf('t7'), ana)).ok).toBe(true);
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026): un intento rechazado por lugar tomado o por tope no gasta cupo diario', async () => {
+    await seedMany(6);
+    await handleOpenAmendment(ctx, changeOf('t1'), beto);
+    expect(await handleOpenAmendment(ctx, changeOf('t1'), ana)).toMatchObject({ ok: false, taken: true });
+    expect((await ctx.db.doc(`rateLimits/daily-amendment-${ana}`).get()).exists).toBe(false);
+  });
+});

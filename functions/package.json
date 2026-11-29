@@ -8,7 +8,7 @@
     "node": "24"
   },
   "scripts": {
-    "build": "tsc -p .",
+    "build": "rm -rf lib && tsc -p .",
     "gcp-build": "",
     "check": "tsc --noEmit -p tsconfig.test.json",
     "bootstrap": "tsc -p tsconfig.scripts.json && node lib-scripts/functions/scripts/bootstrap-facilitator.js",

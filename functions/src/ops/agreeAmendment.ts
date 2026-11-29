@@ -6,6 +6,7 @@ import { canTransitionAgreement, type AgreementState } from '../../../shared/dom
 import type { Ctx } from '../context';
 import { ApiError } from '../errors';
 import { readOpenAmendment, recordEvent } from '../amendmentStore';
+import { takeDailySlot } from '../rateLimit';
 import { readId } from './apiceInput';
 
 export async function handleAgreeAmendment(ctx: Ctx, payload: Record<string, unknown>, uid: string | null): Promise<Record<string, never>> {
@@ -23,7 +24,10 @@ export async function handleAgreeAmendment(ctx: Ctx, payload: Record<string, unk
     if (from === 'active') return;
     if ((stance.get('openObjectionId') as string | null | undefined) != null) throw new ApiError('agree-with-objection');
     if (!canTransitionAgreement(from, 'active')) throw new ApiError('forbidden');
+    // Sin spec (análisis de seguridad del 29-11-2026): cuota diaria `stance`, cobrada solo si la op escribe.
+    const charge = await takeDailySlot(ctx, tx, 'stance', uid);
     const username = account.get('username') as string;
+    charge();
     tx.set(stanceRef, {
       username,
       agreement: 'active',

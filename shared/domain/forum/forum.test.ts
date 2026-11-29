@@ -71,3 +71,11 @@ describe('forum · foro', () => {
     expect(list).toEqual(copy);
   });
 });
+
+describe('Sin spec (análisis de seguridad del 29-11-2026), RF-3 (009): el foro rechaza lo que la web pintaría como enlace no https', () => {
+  it('rechaza un mensaje con el enlace escondido tras un escape o un salto de línea', () => {
+    expect(validateMessage('Mira [aquí\\](https://ok.org) y](http://evil.example/x)').ok).toBe(false);
+    expect(validateMessage('Mira [aquí\n](/apices/abc)').ok).toBe(false);
+    expect(validateMessage('Mira [aquí](https://ok.org)').ok).toBe(true);
+  });
+});

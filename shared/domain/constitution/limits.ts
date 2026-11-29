@@ -23,6 +23,8 @@ export const CONSTITUTION_LIMITS = {
   comment: LIMITS.comment,
   /** Máximo de propuestas de cambio abiertas simultáneamente (RF-16 (004) · 4, D-12 (004)). */
   openAmendments: LIMITS.openAmendments,
+  /** Máximo de propuestas abiertas a la vez por cuenta. Sin spec (análisis de seguridad del 29-11-2026), RF-16 (004) · 4. */
+  openAmendmentsPerAuthor: LIMITS.openAmendmentsPerAuthor,
 } as const;
 
 export type ConstitutionTextKind =

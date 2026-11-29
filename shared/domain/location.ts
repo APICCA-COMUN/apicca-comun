@@ -79,3 +79,12 @@ export function raisesLocation(current: Precision | null, change: LocationReques
   if (change.mode === 'precision') return change.precision === 'exact' && current !== 'exact';
   return false;
 }
+
+/**
+ * Si el cambio exige ser autora o Facilitación: fijar la ubicación, volverla exacta o quitarla. Quitarla purga los puntos
+ * exactos de todo el historial y no se deshace. Sin spec (decisión del 29-11-2026), junto a RF-1 (016). Volverla aproximada
+ * o conservarla sigue abierto a quien edita.
+ */
+export function requiresLocationAuthority(current: Precision | null, change: LocationRequest): boolean {
+  return change.mode === 'remove' || raisesLocation(current, change);
+}
