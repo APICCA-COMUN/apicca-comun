@@ -61,4 +61,9 @@ describe('SuspendedNotice', () => {
     expect(screen.getByRole('button', { name: 'Cerrar sesión' }).className).toBe('block action-secondary');
     expectBlocks(container);
   });
+
+  it('Sin spec (QA de Agy del 29-11-2026): el aviso lleva la clase que le da el margen de la página', () => {
+    setup('suspended');
+    expect(screen.getByRole('alert').classList.contains('suspended-notice')).toBe(true);
+  });
 });

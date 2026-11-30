@@ -145,4 +145,41 @@ describe('la sesión sobre Auth y la propia cuenta', () => {
     expect(screen.getByTestId('estado').textContent).toBe('visitor');
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('Sin spec (QA de Agy del 29-11-2026): mientras Auth cierra la sesión, la app ya la ve como visitante; si cerrar falla, la persona sigue dentro', async () => {
+    const fake = fakeSource();
+    let fail: (error: Error) => void = () => undefined;
+    fake.source.signOut = vi.fn(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          fail = reject;
+        }),
+    );
+    function Salir() {
+      const session = useSession();
+      const signOut = useSignOut();
+      return (
+        <div>
+          <p data-testid="estado">{session.status}</p>
+          <button onClick={() => signOut().catch(() => undefined)}>Salir</button>
+        </div>
+      );
+    }
+    render(
+      <SessionProvider source={fake.source}>
+        <Salir />
+      </SessionProvider>,
+    );
+    act(() => fake.signIn('u1'));
+    act(() => fake.setAccount(ANA));
+    expect(screen.getByTestId('estado').textContent).toBe('person');
+    await userEvent.click(screen.getByRole('button', { name: 'Salir' }));
+    expect(screen.getByTestId('estado').textContent).toBe('visitor');
+    // El cierre falla: la sesión de Auth sigue y la persona vuelve a verse dentro.
+    await act(async () => {
+      fail(new Error('sin red'));
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('estado').textContent).toBe('person');
+  });
 });

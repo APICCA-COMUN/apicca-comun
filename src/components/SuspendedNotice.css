@@ -1,0 +1,12 @@
+/* Sin spec (QA de Agy del 29-11-2026): el aviso de cuenta suspendida va dentro del aire de la página. En las demás páginas
+   ya lo da la columna de `main` (lots.css) y solo se separa 24 px de la cabecera, como un lote; en el mapa, `main` ocupa
+   todo el ancho (Play.css) y el aviso toma el mismo margen lateral de la cabecera y de la columna (`clamp(16px, 3.3vw, 48px)`,
+   el `--margen` de `.play`), para no quedar pegado al borde de la ventana. Solo tokens y los pasos del sistema. */
+.suspended-notice {
+  margin-block-start: 24px;
+}
+
+main.main--play > .suspended-notice {
+  margin-block-start: 12px;
+  margin-inline: clamp(16px, 3.3vw, 48px);
+}

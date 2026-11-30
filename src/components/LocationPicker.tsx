@@ -12,6 +12,7 @@ import type { Visibility } from '../../shared/domain/apice';
 import { DEFAULT_PRECISION, validateCoordinates, type Location, type Point, type Precision } from '../../shared/domain/location';
 import { KEEP_LOCATION, resolveLocationDraft, typeCoordinates, type LocationDraft } from './locationDraft';
 import { describeLocation, formatDegrees, PUBLIC_EXACT_NOTICE, ZONE_SIZE_TEXT } from './locationText';
+import './LocationPicker.css';
 
 /** Lo que el selector le pide a un mapa: pintar el punto actual y avisar dónde se hizo clic. */
 export interface PointMapProps {
@@ -124,7 +125,11 @@ export function LocationPicker({ stored, exact, value, onChange, error, map = La
         <p>{`Punto exacto: ${formatDegrees(exact.lat)}, ${formatDegrees(exact.lng)} (solo la autoría y la facilitación lo ven)`}</p>
       )}
 
-      {warnsPublicExact && <p role="status" className="block">{PUBLIC_EXACT_NOTICE}</p>}
+      {/* Sin spec (QA de Agy del 29-11-2026): la región viva está siempre montada y solo cambia su texto, para que los lectores de
+          pantalla anuncien el aviso al aparecer; vacía no ocupa espacio (LocationPicker.css). */}
+      <p role="status" className="block location-picker__status">
+        {warnsPublicExact ? PUBLIC_EXACT_NOTICE : ''}
+      </p>
       {!mayRaise && <p className="block">Solo la autoría y la facilitación pueden fijar la ubicación, volverla exacta o quitarla.</p>}
       <div className="content-form__field">
         <label htmlFor={`${id}-lat`}>Latitud</label>

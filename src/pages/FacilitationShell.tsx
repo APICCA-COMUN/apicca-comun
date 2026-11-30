@@ -68,7 +68,6 @@ function useFactorCheck(uid: string | null): FactorCheck | null {
 }
 
 export function FacilitationShell({ title, children }: { title: string; children: (session: PersonSession) => ReactNode }) {
-  usePageTitle({ area: AREA, contentTitle: title });
   const session = useSession();
   const { path } = useRoute();
   const auth = useAuthService();
@@ -77,6 +76,16 @@ export function FacilitationShell({ title, children }: { title: string; children
   const factor = useFactorCheck(facilitatorUid);
   /** Acaba de inscribir el factor y se cerró la sesión para entrar con el código. */
   const [justEnrolled, setJustEnrolled] = useState(false);
+  // Sin spec (QA de Agy del 29-11-2026): cuando la compuerta del segundo factor reemplaza el contenido, la página ya no es la
+  // pedida («Invitaciones»): su título, en la pestaña y en el h1, es «Facilitación».
+  const gated =
+    auth.factorRequired &&
+    facilitatorUid !== null &&
+    factor !== null &&
+    factor.uid === facilitatorUid &&
+    (factor.state === 'failed' || !factor.state.signedInWithTotp);
+  const heading = gated ? AREA : title;
+  usePageTitle(gated ? { contentTitle: AREA } : { area: AREA, contentTitle: title });
 
   if (session.status === 'loading') return <p>Cargando…</p>;
   if (session.status !== 'person' || session.role !== 'facilitator') {
@@ -101,7 +110,7 @@ export function FacilitationShell({ title, children }: { title: string; children
     if (state === 'failed') {
       return (
         <section>
-          <h1>{title}</h1>
+          <h1>{heading}</h1>
           <p role="alert">No pudimos comprobar tu segundo factor. Recarga la página para intentarlo de nuevo.</p>
         </section>
       );
@@ -109,7 +118,7 @@ export function FacilitationShell({ title, children }: { title: string; children
     if (!state.signedInWithTotp && !state.enrolled) {
       return (
         <section className="facilitation">
-          <h1>{title}</h1>
+          <h1>{heading}</h1>
           <TotpSetup
             email={state.email}
             onDone={() => {
@@ -123,7 +132,7 @@ export function FacilitationShell({ title, children }: { title: string; children
     if (!state.signedInWithTotp) {
       return (
         <section>
-          <h1>{title}</h1>
+          <h1>{heading}</h1>
           <p>
             Tu cuenta ya tiene una aplicación de autenticación, pero esta sesión empezó antes de inscribirla. Sal y vuelve a
             entrar con tu contraseña y el código de la aplicación.

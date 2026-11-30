@@ -59,11 +59,16 @@ export function SessionProvider({
   source?: SessionSource;
 }) {
   const [session, setSession] = useState<SessionState>(source ? { status: 'loading' } : initial);
+  // Sin spec (QA de Agy del 29-11-2026): mientras Auth cierra la sesión, la app ya se ve como visitante. Así, tras
+  // `navigate('/', { onNavigated: () => void signOut() })`, ninguna lectura autenticada se lanza con una sesión que se
+  // está cerrando (un `403` en consola al salir de una página fuera del mapa).
+  const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
     if (!source) return;
     let stopAccount: (() => void) | undefined;
     const stopAuth = source.onAuth((uid) => {
+      setLeaving(false);
       stopAccount?.();
       stopAccount = undefined;
       if (uid === null) {
@@ -79,10 +84,20 @@ export function SessionProvider({
     };
   }, [source]);
 
-  const signOut = useCallback(() => (source ? source.signOut() : Promise.resolve()), [source]);
+  const signOut = useCallback(async () => {
+    if (!source) return;
+    setLeaving(true);
+    try {
+      await source.signOut();
+    } catch (error) {
+      // Si Auth no cerró la sesión, la persona sigue dentro.
+      setLeaving(false);
+      throw error;
+    }
+  }, [source]);
 
   return (
-    <SessionContext.Provider value={source ? session : initial}>
+    <SessionContext.Provider value={source ? (leaving ? VISITOR : session) : initial}>
       <SignOutContext.Provider value={signOut}>{children}</SignOutContext.Provider>
     </SessionContext.Provider>
   );

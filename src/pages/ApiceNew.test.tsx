@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { createDrafts, DraftsContext } from '../app/drafts';
 import { SessionProvider, type SessionState } from '../app/session';
+import { messageFor } from '../../shared/domain/messages';
 import { ApiClientError } from '../data/api';
 import { fakeClient } from '../testing/facilitationDoubles';
 import { ApiceNew } from './ApiceNew';
@@ -57,6 +58,11 @@ describe('ApiceNew', () => {
     setup({ status: 'suspended', uid: 'u-x' });
     expect(screen.queryByLabelText('Nombre')).toBeNull();
     expect(screen.getByText(/suspendida/i)).toBeTruthy();
+  });
+
+  it('RF-5 (001) · Sin spec (QA de Agy del 29-11-2026): el panel no repite el mensaje del aviso global de cuenta suspendida', () => {
+    setup({ status: 'suspended', uid: 'u-x' });
+    expect(screen.queryByText(messageFor('account-suspended'))).toBeNull();
   });
 
   it('RNF-10 (001): si el servidor rechaza, muestra su mensaje y conserva lo escrito', async () => {

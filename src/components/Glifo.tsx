@@ -43,7 +43,7 @@ export function Glifo({ axis, size = 24, mode = 'macizo', tile = true, labelled 
     >
       {/* QA #13.1: el disco lleva su contorno de 2 px (`--stroke-outline` en `--contorno-superficie`, en Superficie.css); el trazo se
           centra en el borde, así que el radio se mete 1 px (la mitad del trazo) para que no lo recorte el SVG. */}
-      {tile && <circle className="glifo__disco" cx={size / 2} cy={size / 2} r={size / 2 - 1} />}
+      {tile && <circle className="glifo__disco" cx={size / 2} cy={size / 2} r={Math.max(0, size / 2 - 1)} />}
       {mode === 'macizo' ? (
         <path className="glifo__forma" d={g.d} />
       ) : (

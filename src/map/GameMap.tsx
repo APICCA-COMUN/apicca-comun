@@ -633,8 +633,9 @@ const ApiceCell = memo(function ApiceCell({
       >
         {sketch && <circle className="game-map__ring game-map__ring--sketch" cx={cx} cy={cy} r={f1(spot.disc + SKETCH_GAP)} />}
         <DiscoSuperficie axes={apice.axes} status={apice.status} cx={spot.x} cy={spot.y} r={spot.disc} grosor={0} apagado={off !== undefined} />
-        <circle className="game-map__disc" cx={cx} cy={cy} r={f1(spot.disc - 1)} />
-        {pressed && <circle className="game-map__mark" cx={cx} cy={cy} r={f1(spot.disc - 2)} />}
+        {/* Sin spec (QA de Agy del 29-11-2026): el radio nunca es negativo. */}
+        <circle className="game-map__disc" cx={cx} cy={cy} r={Math.max(0, f1(spot.disc - 1))} />
+        {pressed && <circle className="game-map__mark" cx={cx} cy={cy} r={Math.max(0, f1(spot.disc - 2))} />}
         <circle className="game-map__focus-ring" cx={cx} cy={cy} r={f1(spot.disc + MAP_CELL.focusGap)} />
         <polygon className="game-map__hit" points={shape.points} />
       </svg>

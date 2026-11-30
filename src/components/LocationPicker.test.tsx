@@ -244,6 +244,20 @@ describe('LocationPicker · aviso de ubicación exacta en un Ápice público', (
     expectBlocks(container);
   });
 
+  it('Sin spec (QA de Agy del 29-11-2026): la región role="status" está siempre montada y solo cambia su texto', async () => {
+    const { container } = render(<Harness stored={stored} visibility="public" />);
+    const region = container.querySelector('p[role="status"]')!;
+    expect(region.textContent).toBe('');
+    expect(region.classList.contains('block')).toBe(true);
+    await userEvent.click(screen.getByRole('radio', { name: /Exacta/ }));
+    expect(container.querySelector('p[role="status"]')).toBe(region);
+    expect(region.textContent).toBe(notice);
+    await userEvent.click(screen.getByRole('radio', { name: /Aproximada/ }));
+    expect(container.querySelector('p[role="status"]')).toBe(region);
+    expect(region.textContent).toBe('');
+    expectBlocks(container);
+  });
+
   it('con Ápice público y precisión aproximada no avisa; al elegir «Exacta» aparece y al volver a «Aproximada» se va', async () => {
     render(<Harness stored={stored} visibility="public" />);
     expect(screen.queryByText(notice)).toBeNull();

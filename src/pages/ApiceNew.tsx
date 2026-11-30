@@ -1,6 +1,5 @@
 // RF-6 (001), RF-5 (001), RF-9 (001), RNF-10 (001), RF-12 (003) · 12.1, 12.5, RF-3 (003) · 3.2 · Página para proponer un ápice: pide los datos mínimos, el servidor lo
 // crea privado y en «idea», y la persona pasa a su ficha. Quien no tiene sesión activa es enviado a entrar.
-import { messageFor } from '../../shared/domain/messages';
 import { ContentForm, EMPTY_VALUES } from '../components/ContentForm';
 import { useDrafts } from '../app/drafts';
 import { Link, navigate } from '../app/router';
@@ -20,7 +19,8 @@ export function ApiceNew({ client = api }: { client?: OpClient<ApiOps> }) {
     return (
       <section>
         <h1>Proponer un ápice</h1>
-        <p>{messageFor('account-suspended')}</p>
+        {/* Sin spec (QA de Agy del 29-11-2026): el aviso global de cuenta suspendida ya da el mensaje; aquí solo se dice qué no se puede. */}
+        <p>Con la cuenta suspendida no puedes proponer ápices.</p>
       </section>
     );
   }

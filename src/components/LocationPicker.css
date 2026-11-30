@@ -1,0 +1,8 @@
+/* Sin spec (QA de Agy del 29-11-2026): el aviso de ubicación exacta en un Ápice público es una región `role="status"` siempre
+   montada (y, como todo aviso, un `.block`). Sin texto no ocupa lugar: ni margen ni relleno ni filete. */
+p.block.location-picker__status:empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  block-size: 0;
+}

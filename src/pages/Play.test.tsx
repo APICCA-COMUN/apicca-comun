@@ -12,8 +12,8 @@ import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDrafts, DraftsContext, type Drafts } from '../app/drafts';
-import { navigate } from '../app/router';
-import { SessionProvider, type SessionSource, type SessionState } from '../app/session';
+import { navigate, useRoute } from '../app/router';
+import { SessionProvider, useSignOut, type SessionSource, type SessionState } from '../app/session';
 import type { ApiceDoc, ApiceSource, ListSource } from '../data/apices';
 import type { CommonActionDetail, CommonActionSource, CommonActionSummary } from '../data/commonActions';
 import { ApiClientError } from '../data/api';
@@ -712,6 +712,52 @@ describe('Play · paneles sobre el mapa', () => {
     expect(window.location.pathname).toBe('/');
     expect(signOut).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('Tienes cambios sin guardar. ¿Quieres descartarlos?')).toBeNull();
+  });
+
+  it('RF-15 (004) · 15.1 · Sin spec (QA de Agy del 29-11-2026): cerrar sesión desde una página fuera del mapa no lanza la lectura del aviso con la sesión ya cerrada', async () => {
+    const fetchNotice = vi.fn().mockResolvedValue({ count: 0, nextCloseAt: null });
+    let authCb: (uid: string | null) => void = () => undefined;
+    const source: SessionSource = {
+      onAuth: (cb) => {
+        authCb = cb;
+        cb('u-ana');
+        return () => undefined;
+      },
+      onAccount: (uid, cb) => {
+        cb({ email: 'ana@ejemplo.org', name: uid, username: 'ana', role: 'member', status: 'active' });
+        return () => undefined;
+      },
+      // Como Auth: el cierre llega a la app después de que la navegación ya pintó el mapa.
+      signOut: () =>
+        new Promise<void>((resolve) => {
+          setTimeout(() => {
+            authCb(null);
+            resolve();
+          }, 0);
+        }),
+    };
+    function Harness() {
+      const { path } = useRoute();
+      const signOut = useSignOut();
+      if (path !== '/') {
+        return <button onClick={() => navigate('/', { onNavigated: () => void signOut() })}>Salir</button>;
+      }
+      return <Play source={fakeListSource(3).source} apiceSource={apiceSource} actionSource={fakeActions().source} client={fakeClient({}).client} noticeSource={{ fetchNotice }} noticesSource={quietBell} />;
+    }
+    window.history.replaceState(null, '', '/foro');
+    render(
+      <DraftsContext.Provider value={createDrafts()}>
+        <SessionProvider initial={PERSON} source={source}>
+          <Harness />
+        </SessionProvider>
+      </DraftsContext.Provider>,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Salir' }));
+    await map();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(fetchNotice).not.toHaveBeenCalled();
   });
 
   it('RF-21 (021) · 21.4, RF-14 (021) · 14.9: con cambios sin guardar, «Ver la bienvenida» conserva la marca hasta que se descarta; sin cambios, la borra y navega', async () => {

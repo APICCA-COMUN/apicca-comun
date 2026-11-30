@@ -10,6 +10,8 @@ import { SuperficieStripes } from './Superficie';
 import './Celda.css';
 
 const f1 = (value: number): string => value.toFixed(1);
+/** Un radio para el atributo `r` de un `<circle>`: nunca negativo (Sin spec (QA de Agy del 29-11-2026): con un disco de 0 px, `r - 1` daba «-1.0»). */
+export const radio = (value: number): string => f1(Math.max(0, value));
 
 /** Píxeles por unidad del patrón para una celda de `ancho` px: la proporción de la celda del mapa (0,42 con 92 px). */
 export const escalaPatron = (ancho: number): number => Number((ancho * 0.00465).toFixed(3));
@@ -78,7 +80,7 @@ export function DiscoSuperficie({ axes, status, cx, cy, r, grosor = CONTORNO_SUP
     <g className={['celda__disco', apagado && 'celda__disco--apagado'].filter(Boolean).join(' ')}>
       <defs>
         <clipPath id={clip}>
-          <circle cx={f1(cx)} cy={f1(cy)} r={f1(r)} />
+          <circle cx={f1(cx)} cy={f1(cy)} r={radio(r)} />
         </clipPath>
       </defs>
       <g clipPath={`url(#${clip})`}>
@@ -94,7 +96,7 @@ export function DiscoSuperficie({ axes, status, cx, cy, r, grosor = CONTORNO_SUP
           anchor={MAP_CELL.echoAnchor}
         />
       </g>
-      {grosor > 0 && <circle className="celda__contorno" cx={f1(cx)} cy={f1(cy)} r={f1(r - grosor / 2)} style={{ strokeWidth: grosor }} />}
+      {grosor > 0 && <circle className="celda__contorno" cx={f1(cx)} cy={f1(cy)} r={radio(r - grosor / 2)} style={{ strokeWidth: grosor }} />}
     </g>
   );
 }
@@ -113,7 +115,7 @@ interface DiscoMasProps {
 export function DiscoMas({ cx, cy, r, texto, tam = r / 2 }: DiscoMasProps) {
   return (
     <g className="celda__mas">
-      <circle className="celda__mas-disco" cx={f1(cx)} cy={f1(cy)} r={f1(r - 1)} />
+      <circle className="celda__mas-disco" cx={f1(cx)} cy={f1(cy)} r={radio(r - 1)} />
       <text className="celda__mas-texto" x={f1(cx)} y={f1(cy + tam * 0.35)} textAnchor="middle" fontSize={tam}>
         {texto}
       </text>

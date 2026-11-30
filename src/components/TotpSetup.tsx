@@ -3,7 +3,7 @@
 // para abrirla en la aplicación de autenticación, el plazo para terminar y el consejo de guardarla en dos aplicaciones,
 // porque no hay códigos de respaldo; después pide el primer código. Sin QR: una biblioteca nueva chocaría con «ninguna
 // dependencia nueva». La clave vive solo en el estado de este componente: nunca se registra ni se guarda.
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { isFactorSessionOver, totpSetupMessage } from '../app/authMessages';
 import { authCode, useAuthService, type TotpEnrollmentSecret } from '../data/authService';
 import { colombiaTime, groupSecretKey } from '../../shared/domain/secondFactor';
@@ -57,6 +57,7 @@ function SecretKey({ secretKey }: { secretKey: string }) {
 
 export function TotpSetup({ email, onDone }: { email: string | null; onDone: () => void }) {
   const auth = useAuthService();
+  const passwordHelpId = useId();
   const [password, setPassword] = useState('');
   const [secret, setSecret] = useState<TotpEnrollmentSecret | null>(null);
   const [code, setCode] = useState('');
@@ -121,18 +122,23 @@ export function TotpSetup({ email, onDone }: { email: string | null; onDone: () 
           y que te da una aplicación de autenticación, en tu teléfono o en tu gestor de contraseñas.
         </p>
         <form className="sign-in-form" onSubmit={(event) => void start(event)}>
+          {/* Sin spec (QA de Agy del 29-11-2026): «Contraseña» sola confundía; se dice de cuál y para qué se pide. */}
           <label>
-            Contraseña
+            Tu contraseña de APICCA
             <input
               ref={passwordRef}
               className="block"
               type="password"
               autoComplete="current-password"
+              aria-describedby={passwordHelpId}
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
           </label>
+          <p id={passwordHelpId} className="sign-in-form__hint">
+            Para confirmar que eres tú antes de agregar el segundo factor.
+          </p>
           <button type="submit" className="block action-primary" disabled={busy}>
             Continuar
           </button>

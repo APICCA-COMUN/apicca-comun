@@ -154,4 +154,16 @@ describe('DiscoMas', () => {
     expect(texto.getAttribute('font-size')).toBe('14');
     expect(container.querySelector('polygon')).toBeNull();
   });
+
+  it('Sin spec (QA de Agy del 29-11-2026): ningún círculo recibe un radio negativo, ni con un disco de 0 px', () => {
+    const { container } = render(
+      <svg>
+        <DiscoMas cx={0} cy={0} r={0} texto="+2" />
+        <DiscoSuperficie axes={['agua']} status="idea" cx={0} cy={0} r={0.5} grosor={4} />
+      </svg>,
+    );
+    const radios = [...container.querySelectorAll('circle')].map((c) => Number(c.getAttribute('r')));
+    expect(radios.length).toBeGreaterThan(0);
+    expect(radios.every((r) => r >= 0)).toBe(true);
+  });
 });

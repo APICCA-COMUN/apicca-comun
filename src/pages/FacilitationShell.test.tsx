@@ -195,6 +195,8 @@ describe('FacilitationShell · segundo factor', () => {
     setupGate(fakeAuth({ factorRequired: true, factorState: vi.fn(() => Promise.resolve(state(true, true))) }));
     expect(await screen.findByText('contenido')).toBeTruthy();
     expect(screen.getByRole('navigation', { name: 'Facilitación' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Cuentas' })).toBeTruthy();
+    expect(document.title).toBe('Cuentas · Facilitación · APICCA COMÚN');
   });
 
   it('RF-3 (001): con exigencia y sin factor inscrito muestra la inscripción en lugar del contenido', async () => {
@@ -202,13 +204,17 @@ describe('FacilitationShell · segundo factor', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Activa el segundo factor' })).toBeTruthy();
     expect(screen.queryByText('contenido')).toBeNull();
     expect(screen.queryByRole('navigation', { name: 'Facilitación' })).toBeNull();
-    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Cuentas']);
+    // Sin spec (QA de Agy del 29-11-2026): con la compuerta, el título (h1 y pestaña) es «Facilitación», no el de la página pedida.
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Facilitación']);
+    expect(document.title).toBe('Facilitación · APICCA COMÚN');
   });
 
   it('RF-3 (001): con factor inscrito pero sesión sin TOTP pide salir y volver a entrar', async () => {
     const { signOut } = setupGate(fakeAuth({ factorRequired: true, factorState: vi.fn(() => Promise.resolve(state(true, false))) }));
     expect(await screen.findByText(/esta sesión empezó antes de inscribirla/)).toBeTruthy();
     expect(screen.queryByText('contenido')).toBeNull();
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Facilitación']);
+    expect(document.title).toBe('Facilitación · APICCA COMÚN');
     const exit = screen.getByRole('button', { name: 'Salir' });
     expect(exit.className).toBe('block action-primary');
     await userEvent.click(exit);
@@ -237,7 +243,7 @@ describe('FacilitationShell · segundo factor', () => {
     });
     const { signOut } = setupGate(auth);
     const user = userEvent.setup();
-    await user.type(await screen.findByLabelText('Contraseña'), 'una-clave-larga');
+    await user.type(await screen.findByLabelText('Tu contraseña de APICCA'), 'una-clave-larga');
     await user.click(screen.getByRole('button', { name: 'Continuar' }));
     await user.type(await screen.findByLabelText('Código de tu aplicación de autenticación'), '123456');
     await user.click(screen.getByRole('button', { name: 'Terminar' }));

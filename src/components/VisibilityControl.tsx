@@ -35,6 +35,12 @@ export function VisibilityControl({ id, visibility, exactLocation = false, clien
     focusAfter.current = null;
   }, [confirming]);
 
+  // Sin spec (QA de Agy del 29-11-2026): Esc cancela la confirmación, igual que «Cancelar» (el foco vuelve a «Hacer público»).
+  const cancel = () => {
+    focusAfter.current = 'trigger';
+    setConfirming(false);
+  };
+
   const change = async () => {
     setConfirming(false);
     setBusy(true);
@@ -58,7 +64,13 @@ export function VisibilityControl({ id, visibility, exactLocation = false, clien
         {visibility === 'public' ? ' Si lo haces privado, dejará de verse para quien no tenga sesión.' : ''}
       </p>
       {confirming && needsConfirmation ? (
-        <>
+        <div
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return;
+            event.stopPropagation();
+            cancel();
+          }}
+        >
           <p role="alert" className="block">{MAKE_PUBLIC_EXACT_NOTICE}</p>
           <div className="button-group">
             <button type="button" className="c-enlace action-secondary" disabled={busy} onClick={() => void change()}>
@@ -68,15 +80,12 @@ export function VisibilityControl({ id, visibility, exactLocation = false, clien
               type="button"
               ref={cancelRef}
               className="c-enlace action-secondary"
-              onClick={() => {
-                focusAfter.current = 'trigger';
-                setConfirming(false);
-              }}
+              onClick={cancel}
             >
               Cancelar
             </button>
           </div>
-        </>
+        </div>
       ) : (
         <button
           type="button"

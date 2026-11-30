@@ -113,6 +113,24 @@ describe('VisibilityControl · ubicación exacta', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hacer público' }));
   });
 
+  it('Sin spec (QA de Agy del 29-11-2026): Esc cancela la confirmación, sin llamar a la op, y devuelve el foco a «Hacer público»', async () => {
+    const { client, calls } = fakeClient({ setVisibility: () => ({}) });
+    render(<VisibilityControl id="a1" visibility="private" exactLocation client={client} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Hacer público' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancelar' }));
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(calls).toEqual([]);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hacer público' }));
+    // También con el foco en «Hacer público de todos modos».
+    await userEvent.click(screen.getByRole('button', { name: 'Hacer público' }));
+    screen.getByRole('button', { name: 'Hacer público de todos modos' }).focus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(calls).toEqual([]);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hacer público' }));
+  });
+
   it('sin ubicación exacta, hacer público sigue siendo un solo paso', async () => {
     const { client, calls } = fakeClient({ setVisibility: () => ({}) });
     render(<VisibilityControl id="a1" visibility="private" exactLocation={false} client={client} />);
