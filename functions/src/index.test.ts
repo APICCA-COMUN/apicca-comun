@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as functions from './index';
 
-type Endpoint = { maxInstances?: number; concurrency?: number; cpu?: number | string; secretEnvironmentVariables?: { key: string }[] };
+type Endpoint = { serviceAccountEmail?: string; maxInstances?: number; concurrency?: number; cpu?: number | string; secretEnvironmentVariables?: { key: string }[] };
 const endpointOf = (fn: unknown): Endpoint | undefined => (fn as { __endpoint?: Endpoint } | null)?.__endpoint;
 
 // Vitest corre desde la raíz del repositorio (como `journey.emu.test.ts`, que lee de ahí las reglas).
@@ -53,5 +53,22 @@ describe('functions/index · retiro de la imagen', () => {
     };
     expect(Object.keys(manifest.dependencies).sort()).toEqual(['firebase-admin', 'firebase-functions', 'h3-js']);
     expect(Object.keys(manifest.scripts).filter((name) => /openrouter/i.test(name))).toEqual([]);
+  });
+});
+
+// Sin spec (análisis de seguridad del 29-11-2026): ninguna función corre con la cuenta de cómputo por defecto.
+describe('functions/index · cuentas de servicio', () => {
+  it('RF-3 (016): cada función declara su propia cuenta de servicio, distinta de las demás', () => {
+    const expected: Record<string, string> = {
+      api: 'fn-api@apicca-com.iam.gserviceaccount.com',
+      amendmentCloser: 'fn-propuestas@apicca-com.iam.gserviceaccount.com',
+      storageSweep: 'fn-barrido@apicca-com.iam.gserviceaccount.com',
+      firestoreBackup: 'fn-respaldo@apicca-com.iam.gserviceaccount.com',
+    };
+    for (const [name, email] of Object.entries(expected)) {
+      expect(endpointOf((functions as Record<string, unknown>)[name])?.serviceAccountEmail, name).toBe(email);
+    }
+    const all = Object.values(functions).map(endpointOf).filter((endpoint) => endpoint !== undefined);
+    expect(all.length).toBe(4);
   });
 });
