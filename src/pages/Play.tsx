@@ -33,7 +33,7 @@ import { tourSteps, type TourStep } from '../../shared/domain/tour';
 import { useDrafts } from '../app/drafts';
 import { NEW_PREVIEW_ID, draftKeyOf, previewItems, type PanelState } from '../app/draftPreview';
 import { filtersFromSearch, filtersToSearch, splitFilters } from '../app/listFilters';
-import { Link, navigate, pathOf, setNavigationGuard, useRoute, useSearch, type CurrentRoute, type NavigateOptions } from '../app/router';
+import { Link, navigate, pathOf, setNavigationGuard, usePath, useRoute, useSearch, type CurrentRoute, type NavigateOptions } from '../app/router';
 import { useSession } from '../app/session';
 import { useApiceListing, type ApiceListing } from '../app/useApiceListing';
 import { usePageTitle } from '../app/usePageTitle';
@@ -193,9 +193,14 @@ const sameEnds = (a: LlamadaEnds | null, b: LlamadaEnds | null): boolean =>
 /** Solo lectores de pantalla: la cuenta completa («19 Ápices · 4 Acciones Comunes · 5 zonas») que anuncia el cambio. */
 const SR_ONLY = 'play__sr';
 
-/** El título del documento cuando no hay panel; con panel, lo pone la ficha o el formulario (RF-2 (017)). */
+/**
+ * El título del documento cuando no hay panel; con panel, lo pone la ficha o el formulario (RF-2 (017)). En `/` es el del
+ * inicio, el nombre y lo que significa (`HOME_TITLE`), como en `index.html` y la presentación (decisión de la persona del
+ * 30-11-2026, revisión de SEO); en las demás páginas del mapa, «Ápices».
+ */
 function MapTitle() {
-  usePageTitle({ contentTitle: 'Ápices' });
+  const path = usePath();
+  usePageTitle(path === '/' ? {} : { contentTitle: 'Ápices' });
   return null;
 }
 

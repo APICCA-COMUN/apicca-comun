@@ -262,10 +262,18 @@ describe('Play · el sitio comienza en el mapa', () => {
     expect(fetchPage).toHaveBeenCalledTimes(3);
   });
 
-  it('RF-2 (017), D-T21 (021): sin panel, el título del documento es el del mapa', async () => {
+  // Decisión de la persona del 30-11-2026 (revisión de SEO): en `/` el título es el del inicio; en las demás páginas del mapa, «Ápices».
+  it('RF-2 (017), D-T21 (021): sin panel, en / el título del documento es el del inicio', async () => {
     setup(VISITOR);
     await map();
-    await waitFor(() => expect(document.title).toMatch(/^Ápices/));
+    await waitFor(() => expect(document.title).toBe('APICCA COMÚN · API para Crear y Conectar Acciones Comunes'));
+  });
+
+  it('RF-2 (017), D-T21 (021): sin panel, fuera de / el título del documento es el del mapa', async () => {
+    setup(VISITOR);
+    await map();
+    act(() => navigate('/acciones'));
+    await waitFor(() => expect(document.title).toBe('Ápices · APICCA COMÚN'));
   });
 });
 
