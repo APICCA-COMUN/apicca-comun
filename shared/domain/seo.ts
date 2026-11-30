@@ -37,3 +37,26 @@ export function articleSummary(blocks: Block[]): { title: string | null; descrip
     description: paragraph && paragraph.type === 'paragraph' ? descriptionFrom(inlineText(paragraph.children)) : null,
   };
 }
+
+/**
+ * Patrones de ruta que en producción sirve un archivo estático (los escribe `scripts/seo-pages.ts`) y no la reescritura a
+ * `index.html`: así un artículo que no existe responde 404.
+ */
+export const STATIC_ROUTE_PATTERNS: readonly string[] = ['/documentacion/:articulo'];
+
+/**
+ * La expresión de la reescritura a `index.html` de `firebase.json`, desde los patrones de la tabla de rutas: solo las rutas
+ * del sitio, con o sin barra final, y sin punto en los parámetros (los archivos llevan punto). Lo demás responde 404 con
+ * `404.html`. Una prueba exige que `firebase.json` traiga exactamente esta expresión.
+ */
+export function hostingRewriteRegex(patterns: readonly string[]): string {
+  const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const paths = [...new Set(patterns.filter((pattern) => pattern !== '/' && !STATIC_ROUTE_PATTERNS.includes(pattern)))].map((pattern) =>
+    pattern
+      .split('/')
+      .map((segment) => (segment.startsWith(':') ? '[^/.]+' : escape(segment)))
+      .join('/'),
+  );
+  return `^(?:/|(?:${paths.join('|')})/?)$`;
+}
+

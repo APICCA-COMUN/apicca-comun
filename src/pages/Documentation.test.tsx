@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DocsIndex } from '../../shared/domain/docs/index';
@@ -128,12 +128,13 @@ describe('Documentation (003)', () => {
   it('RF-2 (017): el título del documento nombra el artículo y la documentación', async () => {
     mount('dos');
     await screen.findByRole('heading', { level: 1, name: 'Artículo dos' });
-    expect(document.title).toBe('Artículo dos · Documentación · APICCA COMÚN');
+    // El título lo pone un efecto: se espera a él, no solo al encabezado (con el conjunto entero en paralelo llega después).
+    await waitFor(() => expect(document.title).toBe('Artículo dos · Documentación · APICCA COMÚN'));
   });
 
   it('RF-7 (017): un artículo inexistente lleva el título de la página no encontrada', async () => {
     mount('nada');
     await screen.findByRole('heading', { level: 1, name: 'No encontramos esta página' });
-    expect(document.title).toBe('No encontramos esta página · APICCA COMÚN');
+    await waitFor(() => expect(document.title).toBe('No encontramos esta página · APICCA COMÚN'));
   });
 });

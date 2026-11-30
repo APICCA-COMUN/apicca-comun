@@ -1,7 +1,7 @@
 // Sin spec (revisión de SEO del 30-11-2026).
 import { describe, expect, it } from 'vitest';
 import { parseMarkdown } from './docs/markdown';
-import { articleSummary, canonicalUrl, DESCRIPTION_MAX, descriptionFrom, SITE_DESCRIPTION } from './seo';
+import { articleSummary, canonicalUrl, DESCRIPTION_MAX, descriptionFrom, hostingRewriteRegex, SITE_DESCRIPTION } from './seo';
 
 describe('seo · canonicalUrl', () => {
   it('pone la ruta en apicca.com', () => {
@@ -45,5 +45,17 @@ describe('seo · articleSummary', () => {
 
   it('lo que falte es null', () => {
     expect(articleSummary(parseMarkdown('## Solo un apartado\n'))).toEqual({ title: null, description: null });
+  });
+});
+
+describe('seo · hostingRewriteRegex', () => {
+  const regex = new RegExp(hostingRewriteRegex(['/', '/foro', '/foro/:id', '/documentacion', '/documentacion/:articulo', '/a.b']));
+
+  it('acepta las rutas de la tabla, con o sin barra final', () => {
+    for (const path of ['/', '/foro', '/foro/', '/foro/x1', '/foro/x1/', '/documentacion', '/a.b']) expect(regex.test(path), path).toBe(true);
+  });
+
+  it('rechaza lo demás: otras rutas, parámetros con punto y los artículos, que se sirven como archivo', () => {
+    for (const path of ['/foros', '/foro/x/y', '/foro/x.js', '/documentacion/ejes', '/aXb', '']) expect(regex.test(path), path).toBe(false);
   });
 });

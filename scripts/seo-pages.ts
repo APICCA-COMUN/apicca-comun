@@ -9,6 +9,9 @@
 //   sirve un archivo antes que una reescritura y, con `cleanUrls`, lo publica en `/documentacion/<slug>`; React arranca
 //   igual y pinta la página de siempre.
 // - `sitemap.xml` con las páginas públicas de texto.
+// - `404.html`, que Firebase Hosting sirve con estado 404 a toda dirección que no sea un archivo ni una ruta del sitio (la
+//   reescritura a `index.html` de `firebase.json` solo cubre las rutas, `hostingRewriteRegex`). Es el mismo `index.html`
+//   con `noindex`: React arranca y pinta «No encontramos esta página».
 //
 // Solo corre en `vite build` de producción (`vite.config.ts`): el build de pruebas y el servidor local no lo llevan.
 // `buildSeoFiles` es pura y se prueba sin compilar (`tests/tooling/seo-pages.test.ts`).
@@ -19,6 +22,9 @@ import { flattenIndex, type DocsIndex } from '../shared/domain/docs';
 import { parseMarkdown, type Block, type Inline } from '../shared/domain/docs/markdown';
 import { articleSummary, canonicalUrl, SITE_DESCRIPTION } from '../shared/domain/seo';
 import { buildDocumentTitle } from '../src/app/documentTitle';
+
+/** Título de la página no encontrada; es el de `NOT_FOUND_TITLE` (`src/pages/NotFound.tsx`), una prueba los cruza. */
+export const NOT_FOUND_TEXT = 'No encontramos esta página';
 
 /** Páginas públicas de texto que van al mapa del sitio, además de los artículos de la documentación. */
 export const SITEMAP_PAGES: readonly string[] = ['/', '/solicitar', '/constitucion'];
@@ -119,6 +125,20 @@ function articlePage(shell: string, article: Article, all: Article[]): string {
   return replaceOnce(html, /<noscript>[\s\S]*?<\/noscript>/, noscript, '<noscript>');
 }
 
+/** El `index.html` del build convertido en la página 404: su título, `noindex` y un aviso sin JavaScript. */
+function notFoundPage(shell: string): string {
+  let html = shell;
+  html = replaceOnce(html, /<title>[^<]*<\/title>/, `<title>${escapeHtml(buildDocumentTitle({ contentTitle: NOT_FOUND_TEXT }))}</title>`, '<title>');
+  html = replaceOnce(html, /(<meta\s+name="description")/, '<meta name="robots" content="noindex" />\n    <meta name="description"', '<meta name="description">');
+  const noscript = [
+    '<noscript>',
+    `<h1>${NOT_FOUND_TEXT}</h1>`,
+    '<p>Puede que el enlace esté mal escrito o que la página ya no exista. <a href="/">Volver al inicio</a> o leer la <a href="/documentacion/que-es-apicca">documentación</a>.</p>',
+    '</noscript>',
+  ].join('\n');
+  return replaceOnce(html, /<noscript>[\s\S]*?<\/noscript>/, noscript, '<noscript>');
+}
+
 export function sitemapXml(paths: readonly string[]): string {
   const urls = paths.map((path) => `  <url><loc>${escapeHtml(canonicalUrl(path))}</loc></url>`).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
@@ -143,6 +163,7 @@ export function buildSeoFiles({ shell, index, files }: SeoInput): Record<string,
   });
   const out: Record<string, string> = {};
   for (const article of articles) out[`documentacion/${article.slug}.html`] = articlePage(shell, article, articles);
+  out['404.html'] = notFoundPage(shell);
   out['sitemap.xml'] = sitemapXml([...SITEMAP_PAGES, ...articles.map((article) => `/documentacion/${article.slug}`)]);
   return out;
 }

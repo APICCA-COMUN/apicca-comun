@@ -14,7 +14,7 @@
     "trailingSlash": false,
     "rewrites": [
       {
-        "regex": "^/[^.]*$",
+        "regex": "^(?:/|(?:/entrar|/archivados|/olvide|/accion|/registro/[^/.]+|/registro|/solicitar|/facilitacion/invitaciones|/facilitacion/solicitudes|/facilitacion/cuentas|/apices/[^/.]+/historial|/apices/nuevo|/apices/[^/.]+/editar|/apices/[^/.]+|/prototipado|/tablero|/documentacion|/constitucion|/constitucion/historial|/constitucion/secciones/[^/.]+|/constitucion/documentos/[^/.]+|/constitucion/propuestas|/constitucion/propuestas/[^/.]+|/foro|/foro/[^/.]+|/acciones|/acciones/nueva|/acciones/[^/.]+|/boceto)/?)$",
         "destination": "/index.html"
       }
     ],

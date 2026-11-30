@@ -6,8 +6,9 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { flattenIndex } from '../../shared/domain/docs';
 import { DESCRIPTION_MAX, SITE_ORIGIN } from '../../shared/domain/seo';
-import { buildSeoFiles, readDocs, SITEMAP_PAGES } from '../../scripts/seo-pages';
+import { buildSeoFiles, NOT_FOUND_TEXT, readDocs, SITEMAP_PAGES } from '../../scripts/seo-pages';
 import { isIndexablePage, matchRoute, ROUTES } from '../../src/app/router';
+import { NOT_FOUND_TITLE } from '../../src/pages/NotFound';
 
 const root = resolve(import.meta.dirname, '../..');
 const shell = readFileSync(resolve(root, 'index.html'), 'utf8');
@@ -20,7 +21,7 @@ const locs = [...(files['sitemap.xml'] ?? '').matchAll(/<loc>([^<]+)<\/loc>/g)].
 
 describe('seo-pages · páginas estáticas de la documentación', () => {
   it('escribe una página por artículo del índice, en la ruta que publica el hosting con cleanUrls', () => {
-    expect(Object.keys(files).filter((name) => name.endsWith('.html')).sort()).toEqual(articles.map((a) => `documentacion/${a.slug}.html`).sort());
+    expect(Object.keys(files).filter((name) => name.startsWith('documentacion/')).sort()).toEqual(articles.map((a) => `documentacion/${a.slug}.html`).sort());
   });
 
   it('cada página tiene su título, su descripción, su canónica y su vista previa, una sola vez cada una', () => {
@@ -74,6 +75,25 @@ describe('seo-pages · páginas estáticas de la documentación', () => {
 
   it('si index.html pierde un metadato que hay que reescribir, falla en vez de publicar a medias', () => {
     expect(() => buildSeoFiles({ shell: shell.replace(/<meta property="og:type"[^>]*>/, ''), ...docs })).toThrow(/og:type/);
+  });
+});
+
+describe('seo-pages · 404.html', () => {
+  const html = files['404.html'] ?? '';
+
+  it('es el mismo index.html con el título de la página no encontrada y noindex, sin canónica', () => {
+    expect(NOT_FOUND_TEXT).toBe(NOT_FOUND_TITLE);
+    expect(/<title>([^<]*)<\/title>/.exec(html)?.[1]).toBe(`${NOT_FOUND_TITLE} · APICCA COMÚN`);
+    expect(meta(html, 'name', 'robots')).toBe('noindex');
+    expect(html).not.toContain('rel="canonical"');
+    expect(html).toContain('<div id="root"></div>');
+    expect(/<script>[\s\S]*?<\/script>/.exec(html)?.[0]).toBe(/<script>[\s\S]*?<\/script>/.exec(shell)?.[0]);
+  });
+
+  it('sin JavaScript dice que no encontró la página y enlaza al inicio', () => {
+    const noscript = /<noscript>([\s\S]*?)<\/noscript>/.exec(html)?.[1] ?? '';
+    expect(noscript).toContain(`<h1>${NOT_FOUND_TITLE}</h1>`);
+    expect(noscript).toContain('href="/"');
   });
 });
 

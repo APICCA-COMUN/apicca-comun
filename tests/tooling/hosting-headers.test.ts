@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { hostingRewriteRegex } from '../../shared/domain/seo';
+import { ROUTES } from '../../src/app/router';
 
 const root = resolve(import.meta.dirname, '../..');
 const config = JSON.parse(readFileSync(resolve(root, 'firebase.json'), 'utf8'));
@@ -124,14 +126,24 @@ describe('hosting-headers · Firebase Hosting', () => {
   });
 
   // Sin spec (análisis de seguridad del 29-11-2026): un archivo que falta en /assets/ da 404 y no index.html con caché de un año.
-  it('RF-5 (017): solo las rutas sin punto se reescriben a index.html', () => {
-    const rewrites = config.hosting.rewrites as Array<{ source?: string; regex?: string; destination: string }>;
-    const toIndex = (path: string): boolean =>
-      rewrites.some((r) => r.destination === '/index.html' && (r.regex !== undefined ? new RegExp(r.regex).test(path) : r.source === '**'));
-    for (const path of ['/', '/foro', '/foro/abc123', '/documentacion/01-que-es', '/registro/Ab_c-12', '/ruta-que-no-existe']) {
+  // Sin spec (revisión de SEO del 30-11-2026): solo las rutas del sitio se reescriben; lo demás responde 404 con `404.html`, y
+  // los artículos de la documentación los sirve su página estática.
+  const rewrites = config.hosting.rewrites as Array<{ source?: string; regex?: string; destination: string }>;
+  const toIndex = (path: string): boolean =>
+    rewrites.some((r) => r.destination === '/index.html' && (r.regex !== undefined ? new RegExp(r.regex).test(path) : r.source === '**'));
+
+  it('RF-5 (017): solo las rutas del sitio, sin punto, se reescriben a index.html', () => {
+    for (const path of ['/', '/foro', '/foro/abc123', '/foro/', '/documentacion', '/registro/Ab_c-12', '/apices/a1/editar', '/acciones/nueva', '/constitucion/propuestas/p1']) {
       expect(toIndex(path), path).toBe(true);
     }
-    for (const path of ['/assets/index-C65DHrFX.js', '/assets/falta.css', '/brand/manglerojo.svg']) expect(toIndex(path), path).toBe(false);
+    for (const path of ['/assets/index-C65DHrFX.js', '/assets/falta.css', '/brand/manglerojo.svg', '/ruta-que-no-existe', '/foro/a/b', '/apices/a.b', '/wp-login.php', '/documentacion/ejes', '//']) {
+      expect(toIndex(path), path).toBe(false);
+    }
+  });
+
+  it('la reescritura de firebase.json es la que sale de la tabla de rutas (si falla, copia la expresión esperada)', () => {
+    expect(rewrites).toHaveLength(1);
+    expect(rewrites[0]?.regex).toBe(hostingRewriteRegex(ROUTES.map((route) => route.pattern)));
   });
 
   it('RF-5 (017): /assets/** conserva immutable y no recibe no-cache', () => {
