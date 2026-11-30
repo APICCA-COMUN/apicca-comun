@@ -21,8 +21,16 @@ service cloud.firestore {
         && get(accountPath(request.auth.uid)).data.status == 'active';
     }
 
+    // Sin spec (análisis de seguridad del 29-11-2026): Facilitación exige el segundo factor TOTP, como `checkActor` en el servidor
+    // (`facilitatorFactorOk` de `shared/domain/secondFactor.ts`). Los proyectos `demo-` (demo y pruebas) quedan exentos porque el
+    // emulador de Auth no admite TOTP. Sin el factor, una cuenta de Facilitación lee como una persona inscrita.
+    function hasFacilitatorFactor() {
+      return request.auth.token.get('firebase', {}).get('sign_in_second_factor', '') == 'totp'
+        || request.auth.token.get('aud', '').matches('demo-.*');
+    }
+
     function isActiveFacilitator() {
-      return isActive() && get(accountPath(request.auth.uid)).data.role == 'facilitator';
+      return isActive() && get(accountPath(request.auth.uid)).data.role == 'facilitator' && hasFacilitatorFactor();
     }
 
     function apicePath(id) {

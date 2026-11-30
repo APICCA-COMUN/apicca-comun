@@ -1,6 +1,6 @@
 // RF-5 (004) · 5.6, 5.7 · Archivar un documento de la constitución: solo marca `isArchived`, sin versión nueva ni cambio
 // de `updatedAt` (D-T12 (004)). `restoreDocument` comparte el cambio de bandera.
-import { requireFacilitator } from '../access';
+import { requireFacilitator, requireFacilitatorInTx } from '../access';
 import type { Ctx } from '../context';
 import { ApiError } from '../errors';
 import { readId } from './apiceInput';
@@ -16,8 +16,8 @@ export async function setDocumentArchived(
   const id = readId(payload);
   const ref = ctx.db.doc(`constitutionDocuments/${id}`);
   await ctx.db.runTransaction(async (tx) => {
-    const account = await tx.get(ctx.db.doc(`accounts/${actor.uid}`));
-    if (account.get('status') !== 'active' || account.get('role') !== 'facilitator') throw new ApiError('forbidden');
+    // Sin spec (análisis de seguridad del 29-11-2026): la cuenta releída pasa por `checkActor` (suspensión, rol y segundo factor).
+    await requireFacilitatorInTx(ctx, tx, actor.uid);
     const snap = await tx.get(ref);
     if (!snap.exists) throw new ApiError('invalid-request');
     if (snap.get('isArchived') !== isArchived) tx.update(ref, { isArchived });

@@ -4,7 +4,7 @@
 // Con la cerradura ocupada responde `{ ok: false, taken: true, amendmentId }` para enlazar a la abierta (RF-6 (004) · 6.5).
 import { Timestamp } from 'firebase-admin/firestore';
 import { checkProposedContent, dueAt, slotKeyOf, CONSTITUTION_LIMITS } from '../../../shared/domain/constitution';
-import { requireActor } from '../access';
+import { requireActor, requireActorInTx } from '../access';
 import { appendEvent, takeSlot } from '../amendmentStore';
 import { takeDailySlot } from '../rateLimit';
 import type { Ctx } from '../context';
@@ -33,8 +33,8 @@ export async function handleOpenAmendment(ctx: Ctx, payload: Record<string, unkn
   const ref = ctx.db.collection('amendments').doc();
 
   return ctx.db.runTransaction(async (tx): Promise<OpenAmendmentResult> => {
-    const accountSnap = await tx.get(ctx.db.doc(`accounts/${actor.uid}`));
-    if (accountSnap.get('status') !== 'active') throw new ApiError('account-suspended');
+    // Sin spec (análisis de seguridad del 29-11-2026): la cuenta releída pasa por `checkActor` (suspensión y segundo factor).
+    await requireActorInTx(ctx, tx, actor.uid);
     const state = await tx.get(ctx.db.doc('constitution/state'));
     if (state.get('isOpen') !== true) throw new ApiError('constitution-not-open');
     let current: { title: string; text: string } | null = null;

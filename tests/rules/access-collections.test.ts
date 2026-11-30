@@ -1,5 +1,5 @@
 // T-1.12 · Reglas de invitations, enrollmentRequests, usernames y rateLimits; uploadReservations (RF-7 (016) · 7.3).
-import { assertFails, assertSucceeds, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { assertFails, assertSucceeds, type RulesTestEnvironment, type TokenOptions } from '@firebase/rules-unit-testing';
 import { deleteDoc, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 import { createTestEnvironment } from './setup';
@@ -59,6 +59,38 @@ describe('firestore.rules · invitaciones y solicitudes', () => {
         await assertFails(updateDoc(doc(db, path), { x: 2 }));
         await assertFails(deleteDoc(doc(db, path)));
       }
+    }
+  });
+});
+
+describe('firestore.rules · segundo factor de Facilitación (Sin spec, análisis de seguridad del 29-11-2026)', () => {
+  // El token de producción: `aud` es el proyecto real, que no queda exento como los `demo-`.
+  const PROD: TokenOptions = { aud: 'apicca-com' };
+  // `TokenOptions` no declara `sign_in_second_factor`, pero el token de una sesión TOTP lo trae dentro de `firebase`.
+  const PROD_TOTP: TokenOptions = {
+    aud: 'apicca-com',
+    firebase: { sign_in_provider: 'password', sign_in_second_factor: 'totp' } as NonNullable<TokenOptions['firebase']>,
+  };
+
+  it('Sin spec (análisis de seguridad del 29-11-2026): sin TOTP, Facilitación no lee invitaciones ni solicitudes; con TOTP, sí', async () => {
+    for (const path of FACILITATOR_ONLY) {
+      await assertFails(getDoc(doc(env.authenticatedContext('fabi', PROD).firestore(), path)));
+      await assertSucceeds(getDoc(doc(env.authenticatedContext('fabi', PROD_TOTP).firestore(), path)));
+      await assertFails(getDoc(doc(env.authenticatedContext('fede', PROD_TOTP).firestore(), path))); // suspendido, aun con TOTP
+      await assertFails(getDoc(doc(env.authenticatedContext('ana', PROD_TOTP).firestore(), path))); // inscrita, aun con TOTP
+    }
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026): sin TOTP, Facilitación sigue leyendo su propia cuenta, no la de otras', async () => {
+    const withoutFactor = env.authenticatedContext('fabi', PROD).firestore();
+    await assertSucceeds(getDoc(doc(withoutFactor, 'accounts/fabi')));
+    await assertFails(getDoc(doc(withoutFactor, 'accounts/ana')));
+    await assertSucceeds(getDoc(doc(env.authenticatedContext('fabi', PROD_TOTP).firestore(), 'accounts/ana')));
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026): en un proyecto demo- Facilitación queda exenta, como el emulador', async () => {
+    for (const path of FACILITATOR_ONLY) {
+      await assertSucceeds(getDoc(doc(env.authenticatedContext('fabi', { aud: 'demo-apicca' }).firestore(), path)));
     }
   });
 });

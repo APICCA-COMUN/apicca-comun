@@ -1,10 +1,15 @@
 // T-1.10: quién pasa por requireActor y requireFacilitator (RF-5 (001), RNF-5 (001)).
-// Sin spec (análisis de seguridad del 29-11-2026): las mismas comprobaciones, con los mismos códigos, dentro de una transacción.
+// Sin spec (análisis de seguridad del 29-11-2026): las mismas comprobaciones, con los mismos códigos, dentro de una transacción,
+// y el segundo factor TOTP de Facilitación fuera de los proyectos `demo-` (las pruebas puras de `checkActor`, en access.test.ts).
 import type { Transaction } from 'firebase-admin/firestore';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { checkActor, requireActor, requireActorInTx, requireFacilitator, requireFacilitatorInTx } from './access';
+import { requireActor, requireActorInTx, requireFacilitator, requireFacilitatorInTx } from './access';
 import { ApiError } from './errors';
+import { handleAgreeAmendment } from './ops/agreeAmendment';
+import { handleCreateApice } from './ops/createApice';
+import { handleInvite } from './ops/invite';
 import { clearEmulators, createTestCtx, seedAccount } from './testing';
+import { VALID } from './testing/apiceKit';
 
 async function codeOf(promise: Promise<unknown>): Promise<string | undefined> {
   try {
@@ -59,29 +64,6 @@ describe('access', () => {
   });
 });
 
-describe('access · checkActor (Sin spec, análisis de seguridad del 29-11-2026)', () => {
-  const account = { email: 'a@ejemplo.org', name: 'Ana', username: 'ana', role: 'member' as const, status: 'active' as const };
-  const code = (run: () => unknown) => {
-    try {
-      run();
-    } catch (error) {
-      if (error instanceof ApiError) return error.code;
-      throw error;
-    }
-    return undefined;
-  };
-
-  it('devuelve los mismos códigos que requireActor y requireFacilitator', () => {
-    expect(code(() => checkActor(null, undefined))).toBe('unauthenticated');
-    expect(code(() => checkActor('u', undefined))).toBe('forbidden');
-    expect(code(() => checkActor('u', { ...account, status: 'suspended' }))).toBe('account-suspended');
-    expect(code(() => checkActor('u', account, { facilitator: true }))).toBe('forbidden');
-    expect(code(() => checkActor('u', { ...account, role: 'facilitator', status: 'suspended' }, { facilitator: true }))).toBe('account-suspended');
-    expect(checkActor('u', account)).toMatchObject({ uid: 'u', username: 'ana' });
-    expect(checkActor('u', { ...account, role: 'facilitator' }, { facilitator: true }).role).toBe('facilitator');
-  });
-});
-
 describe('access · en transacción (Sin spec, análisis de seguridad del 29-11-2026)', () => {
   beforeEach(clearEmulators);
   const inTx = <T>(ctx: ReturnType<typeof createTestCtx>, run: (tx: Transaction) => Promise<T>) => ctx.db.runTransaction(run);
@@ -118,5 +100,50 @@ describe('access · en transacción (Sin spec, análisis de seguridad del 29-11-
     await requireActor(ctx, uid);
     await ctx.db.doc(`accounts/${uid}`).update({ status: 'suspended' });
     expect(await codeOf(inTx(ctx, (tx) => requireActorInTx(ctx, tx, uid)))).toBe('account-suspended');
+  });
+});
+
+describe('access · segundo factor de Facilitación en las ops (Sin spec, análisis de seguridad del 29-11-2026)', () => {
+  beforeEach(clearEmulators);
+  const NOW = new Date('2026-09-01T15:00:00Z');
+  const PROD = { secondFactor: null, audience: 'apicca-com' };
+  const PROD_TOTP = { secondFactor: 'totp', audience: 'apicca-com' };
+
+  it('Sin spec (análisis de seguridad del 29-11-2026): en apicca-com, Facilitación sin TOTP es rechazada en una op de Facilitación y en una de miembro', async () => {
+    const ctx = createTestCtx({ now: NOW, caller: PROD });
+    const fabi = await seedAccount(ctx, { username: 'fabi', role: 'facilitator' });
+    expect(await codeOf(handleInvite(ctx, { email: 'nueva@ejemplo.org' }, fabi.uid))).toBe('second-factor-required');
+    expect(await codeOf(handleCreateApice(ctx, VALID, fabi.uid))).toBe('second-factor-required');
+    // Las ops de la constitución que releían la cuenta a mano también pasan por `checkActor`.
+    expect(await codeOf(handleAgreeAmendment(ctx, { amendmentId: 'a1' }, fabi.uid))).toBe('second-factor-required');
+    expect((await ctx.db.collection('invitations').get()).size).toBe(0);
+    expect((await ctx.db.collection('apices').get()).size).toBe(0);
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026): en apicca-com, Facilitación con TOTP pasa y a un miembro no se le exige', async () => {
+    const withFactor = createTestCtx({ now: NOW, caller: PROD_TOTP });
+    const fabi = await seedAccount(withFactor, { username: 'fabi', role: 'facilitator' });
+    const ana = await seedAccount(withFactor, { username: 'ana', role: 'member' });
+    expect(await handleInvite(withFactor, { email: 'nueva@ejemplo.org' }, fabi.uid)).toMatchObject({ link: expect.stringMatching(/^\/registro\//) });
+    expect(await handleCreateApice(withFactor, VALID, fabi.uid)).toMatchObject({ id: expect.any(String) });
+    expect(await codeOf(handleAgreeAmendment(withFactor, { amendmentId: 'a1' }, fabi.uid))).toBe('amendment-not-found');
+    const withoutFactor = createTestCtx({ now: NOW, caller: PROD });
+    expect(await handleCreateApice(withoutFactor, VALID, ana.uid)).toMatchObject({ id: expect.any(String) });
+    expect(await codeOf(handleInvite(withoutFactor, { email: 'otra@ejemplo.org' }, ana.uid))).toBe('forbidden');
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026): en demo-apicca, Facilitación sin TOTP sigue como antes', async () => {
+    const ctx = createTestCtx({ now: NOW });
+    const fabi = await seedAccount(ctx, { username: 'fabi', role: 'facilitator' });
+    expect(await handleInvite(ctx, { email: 'nueva@ejemplo.org' }, fabi.uid)).toMatchObject({ link: expect.stringMatching(/^\/registro\//) });
+    expect(await handleCreateApice(ctx, VALID, fabi.uid)).toMatchObject({ id: expect.any(String) });
+    expect((await requireFacilitator(ctx, fabi.uid)).role).toBe('facilitator');
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026): la exigencia también vale dentro de la transacción', async () => {
+    const ctx = createTestCtx({ now: NOW, caller: PROD });
+    const fabi = await seedAccount(ctx, { username: 'fabi', role: 'facilitator' });
+    expect(await codeOf(ctx.db.runTransaction((tx) => requireActorInTx(ctx, tx, fabi.uid)))).toBe('second-factor-required');
+    expect(await codeOf(ctx.db.runTransaction((tx) => requireFacilitatorInTx(ctx, tx, fabi.uid)))).toBe('second-factor-required');
   });
 });

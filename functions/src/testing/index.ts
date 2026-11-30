@@ -6,7 +6,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import type { AccountDoc, AccountStatus, Role } from '../../../shared/domain/accounts';
-import type { Ctx } from '../context';
+import type { Caller, Ctx } from '../context';
 
 export const TEST_PROJECT_ID = 'demo-apicca';
 const APP_NAME = 'apicca-test';
@@ -16,7 +16,11 @@ export interface TestCtx extends Ctx {
   setNow(date: Date): void;
 }
 
-export function createTestCtx(options: { now?: Date } = {}): TestCtx {
+/**
+ * `caller`: la sesión de quien llama. Por defecto, sin segundo factor en `demo-apicca`, que queda exento como el emulador
+ * (Sin spec, análisis de seguridad del 29-11-2026); una prueba lo cambia para simular producción (`audience: 'apicca-com'`).
+ */
+export function createTestCtx(options: { now?: Date; caller?: Caller } = {}): TestCtx {
   let current = options.now ?? new Date('2026-09-01T15:00:00Z');
   const app = getApps().some((a) => a.name === APP_NAME)
     ? getApp(APP_NAME)
@@ -27,6 +31,7 @@ export function createTestCtx(options: { now?: Date } = {}): TestCtx {
     storage: getStorage(app),
     now: () => new Date(current.getTime()),
     random: (bytes) => Uint8Array.from(randomBytes(bytes)),
+    caller: options.caller ?? { secondFactor: null, audience: TEST_PROJECT_ID },
     setNow: (date) => {
       current = date;
     },

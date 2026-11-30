@@ -41,6 +41,7 @@ describe('ids · readSafeId', () => {
 
   it('RF-9 (016) · 9.2: los demás lectores de identificadores rechazan «.» y «..»', async () => {
     const facilitatorCtx = {
+      caller: { secondFactor: null, audience: 'demo-apicca' },
       db: {
         doc: (path: string) => ({
           get: async () => {

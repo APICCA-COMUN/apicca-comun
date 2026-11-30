@@ -10,6 +10,7 @@ import { commitBatches, splitByBudget, TX_WRITE_LIMIT, type WriteUnit } from './
 import { writeApiceNotice } from './noticeStore';
 import type { ApiceContent, ApiceStatus, Visibility } from '../../shared/domain/apice';
 import type { Location, Point, Precision } from '../../shared/domain/location';
+import { requireActorInTx } from './access';
 import type { Ctx } from './context';
 import type { SlotCharge } from './rateLimit';
 import { ApiError } from './errors';
@@ -251,10 +252,8 @@ async function saveVersionTx(ctx: Ctx, id: string, input: SaveVersionInput): Pro
   const ref = ctx.db.doc(`apices/${id}`);
   return ctx.db.runTransaction(async (tx): Promise<{ result: SaveVersionResult; pending: boolean }> => {
     const snap = await tx.get(ref);
-    if (input.requireActiveUid !== undefined) {
-      const account = await tx.get(ctx.db.doc(`accounts/${input.requireActiveUid}`));
-      if (account.get('status') !== 'active') throw new ApiError('account-suspended');
-    }
+    // Sin spec (análisis de seguridad del 29-11-2026): la cuenta releída pasa por `checkActor` (suspensión y segundo factor).
+    if (input.requireActiveUid !== undefined) await requireActorInTx(ctx, tx, input.requireActiveUid);
     if (!snap.exists) throw new ApiError('invalid-request');
     const data = snap.data() as Record<string, unknown>;
     const current: CurrentApice = {

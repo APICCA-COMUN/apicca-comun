@@ -4,7 +4,7 @@
 // previos quedan «anteriores a la revisión n» porque su `agreedAtRevision` es menor. Con otra base responde el conflicto.
 import { Timestamp } from 'firebase-admin/firestore';
 import { checkProposedContent } from '../../../shared/domain/constitution';
-import { requireActor } from '../access';
+import { requireActor, requireActorInTx } from '../access';
 import { readOpenAmendment, recordEvent } from '../amendmentStore';
 import type { Ctx } from '../context';
 import { ApiError } from '../errors';
@@ -28,8 +28,8 @@ export async function handleReviseAmendment(ctx: Ctx, payload: Record<string, un
   const motive = readReason(payload['motive']);
   const proposed = payload['title'] === undefined && payload['text'] === undefined ? null : { title: readTitle(payload['title'], 'section'), text: readText(payload['text'], 'section') };
   return ctx.db.runTransaction(async (tx): Promise<ReviseAmendmentResult> => {
-    const account = await tx.get(ctx.db.doc(`accounts/${actor.uid}`));
-    if (account.get('status') !== 'active') throw new ApiError('account-suspended');
+    // Sin spec (análisis de seguridad del 29-11-2026): la cuenta releída pasa por `checkActor` (suspensión y segundo factor).
+    await requireActorInTx(ctx, tx, actor.uid);
     const open = await readOpenAmendment(ctx, tx, id);
     const { amendment } = open;
     if (amendment.authorUid !== actor.uid) throw new ApiError('not-amendment-author');

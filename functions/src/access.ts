@@ -6,7 +6,8 @@
 // nueva sobre quien actúa (por ejemplo, el segundo factor de Facilitación, que llega desde el contexto) se agrega ahí, una sola vez.
 import type { Transaction } from 'firebase-admin/firestore';
 import type { AccountDoc } from '../../shared/domain/accounts';
-import type { Ctx } from './context';
+import { facilitatorFactorOk } from '../../shared/domain/secondFactor';
+import type { Caller, Ctx } from './context';
 import { ApiError } from './errors';
 
 export interface Actor extends AccountDoc {
@@ -20,21 +21,25 @@ export interface ActorOptions {
 
 /**
  * Sin spec (análisis de seguridad del 29-11-2026): las comprobaciones de quien actúa, puras y en un solo lugar. `account` es lo
- * leído de `accounts/{uid}` (`undefined` si no existe). Sin sesión es `unauthenticated`; sin cuenta, `forbidden`; suspendida,
- * `account-suspended`; y, en Facilitación, un rol distinto es `forbidden`.
+ * leído de `accounts/{uid}` (`undefined` si no existe) y `caller`, la sesión según el token (`ctx.caller`). Sin sesión es
+ * `unauthenticated`; sin cuenta, `forbidden`; suspendida, `account-suspended`; una cuenta de Facilitación que no entró con el
+ * segundo factor (fuera de los proyectos `demo-`), `second-factor-required`, en toda op y no solo en las de Facilitación, porque
+ * hay permisos que dependen del rol (moderar el foro, `canEdit`, `canArchive`, `canManage`); y, en Facilitación, un rol
+ * distinto es `forbidden`.
  */
-export function checkActor(uid: string | null, account: AccountDoc | undefined, options: ActorOptions = {}): Actor {
+export function checkActor(uid: string | null, account: AccountDoc | undefined, caller: Caller, options: ActorOptions = {}): Actor {
   if (uid === null) throw new ApiError('unauthenticated');
   if (account === undefined) throw new ApiError('forbidden');
   if (account.status !== 'active') throw new ApiError('account-suspended');
+  if (account.role === 'facilitator' && !facilitatorFactorOk(caller)) throw new ApiError('second-factor-required');
   if (options.facilitator === true && account.role !== 'facilitator') throw new ApiError('forbidden');
   return { ...account, uid };
 }
 
 async function readActor(ctx: Ctx, uid: string | null, options: ActorOptions): Promise<Actor> {
-  if (uid === null) return checkActor(uid, undefined, options);
+  if (uid === null) return checkActor(uid, undefined, ctx.caller, options);
   const snap = await ctx.db.doc(`accounts/${uid}`).get();
-  return checkActor(uid, snap.exists ? (snap.data() as AccountDoc) : undefined, options);
+  return checkActor(uid, snap.exists ? (snap.data() as AccountDoc) : undefined, ctx.caller, options);
 }
 
 /** Cuenta activa; sin sesión, sin cuenta o suspendida se rechaza con su código. */
@@ -47,9 +52,9 @@ export const requireFacilitator = (ctx: Ctx, uid: string | null): Promise<Actor>
  * Los datos de la cuenta que la op use al escribir (`username`, `role`) deben salir de lo que devuelve.
  */
 export async function requireActorInTx(ctx: Ctx, tx: Transaction, uid: string | null, options: ActorOptions = {}): Promise<Actor> {
-  if (uid === null) return checkActor(uid, undefined, options);
+  if (uid === null) return checkActor(uid, undefined, ctx.caller, options);
   const snap = await tx.get(ctx.db.doc(`accounts/${uid}`));
-  return checkActor(uid, snap.exists ? (snap.data() as AccountDoc) : undefined, options);
+  return checkActor(uid, snap.exists ? (snap.data() as AccountDoc) : undefined, ctx.caller, options);
 }
 
 /** Como `requireFacilitator`, dentro de la transacción. */

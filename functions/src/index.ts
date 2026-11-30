@@ -6,6 +6,7 @@ export { amendmentCloser } from './amendmentCloser';
 export { firestoreBackup } from './firestoreBackup';
 import { handleApi } from './api';
 import { clientIpOf } from './clientIp';
+import { callerFromToken } from './context';
 import { ApiError } from './errors';
 import { httpsCodeFor } from './httpsCode';
 import { productionCtx } from './runtime';
@@ -21,7 +22,8 @@ const IP_SALT = defineSecret('IP_HASH_SALT');
 /** `api`: 10 instancias como máximo (RF-3 (016) · 3.1, D-T6 (016)); la IP sale de `clientIpOf` (RF-4 (016)). */
 export const api = onCall({ region: REGION, maxInstances: 10, secrets: [IP_SALT], serviceAccount: SERVICE_ACCOUNTS.api }, async (request) => {
   try {
-    const ctx = { ...productionCtx(), clientIp: clientIpOf(request.rawRequest), ipSalt: IP_SALT.value() };
+    // Sin spec (análisis de seguridad del 29-11-2026): el segundo factor y el proyecto salen del token verificado.
+    const ctx = { ...productionCtx(), clientIp: clientIpOf(request.rawRequest), ipSalt: IP_SALT.value(), caller: callerFromToken(request.auth?.token) };
     return await handleApi(ctx, request.data, request.auth?.uid ?? null);
   } catch (error) {
     if (error instanceof ApiError) throw new HttpsError(httpsCodeFor(error.code), error.message, { code: error.code });

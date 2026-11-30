@@ -3,6 +3,7 @@
 // una objeción abierta lo impide. Guarda la revisión vigente (`agreedAtRevision`) para saber qué acuerdos anteceden a una revisión.
 import { Timestamp } from 'firebase-admin/firestore';
 import { canTransitionAgreement, type AgreementState } from '../../../shared/domain/constitution';
+import { requireActorInTx } from '../access';
 import type { Ctx } from '../context';
 import { ApiError } from '../errors';
 import { readOpenAmendment, recordEvent } from '../amendmentStore';
@@ -13,9 +14,8 @@ export async function handleAgreeAmendment(ctx: Ctx, payload: Record<string, unk
   if (uid === null) throw new ApiError('unauthenticated');
   const amendmentId = readId({ id: payload['amendmentId'] });
   await ctx.db.runTransaction(async (tx) => {
-    const account = await tx.get(ctx.db.doc(`accounts/${uid}`));
-    if (!account.exists) throw new ApiError('forbidden');
-    if (account.get('status') !== 'active') throw new ApiError('account-suspended');
+    // Sin spec (análisis de seguridad del 29-11-2026): la cuenta pasa por `checkActor` (cuenta, suspensión y segundo factor).
+    const actor = await requireActorInTx(ctx, tx, uid);
     const open = await readOpenAmendment(ctx, tx, amendmentId);
     if (open.amendment.authorUid === uid) throw new ApiError('own-amendment');
     const stanceRef = open.ref.collection('stances').doc(uid);
@@ -26,7 +26,7 @@ export async function handleAgreeAmendment(ctx: Ctx, payload: Record<string, unk
     if (!canTransitionAgreement(from, 'active')) throw new ApiError('forbidden');
     // Sin spec (análisis de seguridad del 29-11-2026): cuota diaria `stance`, cobrada solo si la op escribe.
     const charge = await takeDailySlot(ctx, tx, 'stance', uid);
-    const username = account.get('username') as string;
+    const username = actor.username;
     charge();
     tx.set(stanceRef, {
       username,

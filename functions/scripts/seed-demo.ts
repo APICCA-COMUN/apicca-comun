@@ -503,6 +503,9 @@ function emulatorCtx(projectId: string): DemoCtx {
     storage: getStorage(app),
     now: () => new Date(current.getTime()),
     random: (bytes) => Uint8Array.from(randomBytes(bytes)),
+    // Sin spec (análisis de seguridad del 29-11-2026): la siembra solo corre en proyectos `demo-` (RF-3 (022)), que quedan
+    // exentos del segundo factor, como el emulador de Auth.
+    caller: { secondFactor: null, audience: projectId },
     setNow: (date) => {
       current = date;
     },

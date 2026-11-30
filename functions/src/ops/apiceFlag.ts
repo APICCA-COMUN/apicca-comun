@@ -1,7 +1,7 @@
 // RF-13 (001), RF-14 (001) · Cambios de bandera de un ápice (visibilidad, archivo) con su evento inmutable (D-T19 (001)).
 import type { ApiceAccessState, ApiceViewer } from '../../../shared/domain/access';
 import { writeApiceNotice } from '../noticeStore';
-import { requireActor, type Actor } from '../access';
+import { requireActor, requireActorInTx, type Actor } from '../access';
 import type { Ctx } from '../context';
 import { ApiError } from '../errors';
 import { readId } from './apiceInput';
@@ -20,8 +20,8 @@ export async function changeApiceFlag(ctx: Ctx, payload: Record<string, unknown>
   const actor = await requireActor(ctx, uid);
   const id = readId(payload);
   await ctx.db.runTransaction(async (tx) => {
-    const accountSnap = await tx.get(ctx.db.doc(`accounts/${actor.uid}`));
-    if (accountSnap.data()?.['status'] !== 'active') throw new ApiError('account-suspended');
+    // Sin spec (análisis de seguridad del 29-11-2026): la cuenta releída pasa por `checkActor` (suspensión y segundo factor).
+    await requireActorInTx(ctx, tx, actor.uid);
     const ref = ctx.db.doc(`apices/${id}`);
     const snap = await tx.get(ref);
     if (!snap.exists) throw new ApiError('invalid-request');

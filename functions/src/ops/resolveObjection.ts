@@ -2,6 +2,7 @@
 // revisión que la atiende (`resolvedByRevision` puede ser nulo). Solo quien objetó; libera su postura para poder acordar.
 import { Timestamp } from 'firebase-admin/firestore';
 import { canTransitionObjection, type ObjectionStatus } from '../../../shared/domain/constitution';
+import { requireActorInTx } from '../access';
 import type { Ctx } from '../context';
 import { ApiError } from '../errors';
 import { readOpenAmendment, recordEvent } from '../amendmentStore';
@@ -22,9 +23,8 @@ export async function closeOwnObjection(
   if (to === 'withdrawn' && given !== undefined && given !== null) throw new ApiError('invalid-request');
   if (given !== undefined && given !== null && (typeof given !== 'number' || !Number.isInteger(given) || given < 1)) throw new ApiError('invalid-request');
   await ctx.db.runTransaction(async (tx) => {
-    const account = await tx.get(ctx.db.doc(`accounts/${uid}`));
-    if (!account.exists) throw new ApiError('forbidden');
-    if (account.get('status') !== 'active') throw new ApiError('account-suspended');
+    // Sin spec (análisis de seguridad del 29-11-2026): la cuenta pasa por `checkActor` (cuenta, suspensión y segundo factor).
+    const actor = await requireActorInTx(ctx, tx, uid);
     const open = await readOpenAmendment(ctx, tx, amendmentId);
     const objectionRef = open.ref.collection('objections').doc(objectionId);
     const stanceRef = open.ref.collection('stances').doc(uid);
@@ -45,7 +45,7 @@ export async function closeOwnObjection(
     if (stance.exists && stance.get('openObjectionId') === objectionId) tx.update(stanceRef, { openObjectionId: null });
     recordEvent(ctx, tx, open, {
       kind: to === 'resolved' ? 'objection-resolved' : 'objection-withdrawn',
-      actor: { uid, username: account.get('username') as string },
+      actor: { uid, username: actor.username },
       detail: { objectionId },
     });
   });

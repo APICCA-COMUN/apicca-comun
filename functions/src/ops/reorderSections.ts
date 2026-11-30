@@ -1,6 +1,6 @@
 // RF-4 (004) · 4.2, RF-1 (004) · 1.4 · Reordenar `order` antes de la apertura: debe ser una permutación de los ids vigentes (D-T12 (004)).
 import { Timestamp } from 'firebase-admin/firestore';
-import { requireFacilitator } from '../access';
+import { requireFacilitator, requireFacilitatorInTx } from '../access';
 import type { Ctx } from '../context';
 import { ApiError } from '../errors';
 
@@ -14,8 +14,8 @@ export async function handleReorderSections(ctx: Ctx, payload: Record<string, un
   const order = readOrder(payload['order']);
   const stateRef = ctx.db.doc('constitution/state');
   await ctx.db.runTransaction(async (tx) => {
-    const account = await tx.get(ctx.db.doc(`accounts/${actor.uid}`));
-    if (account.get('status') !== 'active' || account.get('role') !== 'facilitator') throw new ApiError('forbidden');
+    // Sin spec (análisis de seguridad del 29-11-2026): la cuenta releída pasa por `checkActor` (suspensión, rol y segundo factor).
+    await requireFacilitatorInTx(ctx, tx, actor.uid);
     const stateSnap = await tx.get(stateRef);
     if (stateSnap.get('isOpen') === true) throw new ApiError('constitution-open');
     const current = (stateSnap.get('order') as string[] | undefined) ?? [];

@@ -15,4 +15,27 @@ export interface Ctx {
   clientIp?: string | undefined;
   /** Sal del hash de IP; secreto de Functions. */
   ipSalt?: string;
+  /** Sesión de quien llama, según su token (segundo factor de Facilitación). */
+  caller: Caller;
+}
+
+/**
+ * Sin spec (análisis de seguridad del 29-11-2026): lo que el token de quien llama dice de su sesión. `secondFactor` es
+ * `firebase.sign_in_second_factor` (`'totp'` si entró con el código) y `audience`, el `aud`, es decir, el proyecto.
+ * `checkActor` lo usa para exigir el segundo factor a Facilitación (`facilitatorFactorOk`). Sin token, `{ null, '' }`,
+ * que no queda exento: falla cerrado.
+ */
+export interface Caller {
+  secondFactor: string | null;
+  audience: string;
+}
+
+/** Sesión sin token: sin segundo factor y sin proyecto, así que Facilitación no pasa. */
+export const NO_CALLER: Caller = { secondFactor: null, audience: '' };
+
+/** El `Caller` de un token verificado (`request.auth?.token` de la callable); sin token, `NO_CALLER`. */
+export function callerFromToken(token: { aud?: unknown; firebase?: { sign_in_second_factor?: unknown } } | undefined): Caller {
+  if (token === undefined) return NO_CALLER;
+  const factor = token.firebase?.sign_in_second_factor;
+  return { secondFactor: typeof factor === 'string' ? factor : null, audience: typeof token.aud === 'string' ? token.aud : '' };
 }

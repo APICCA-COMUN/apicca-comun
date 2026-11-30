@@ -2,15 +2,15 @@
 // la primera versión de cada sección con autoría «texto inicial», el registro de la apertura e `isOpen`. La segunda
 // apertura relee `isOpen` dentro de su transacción y falla; no hay op que vuelva a cerrarla.
 import { INITIAL_AUTHOR, type SectionMeta } from '../../../shared/domain/constitution';
-import { requireFacilitator } from '../access';
+import { requireFacilitator, requireFacilitatorInTx } from '../access';
 import type { Ctx } from '../context';
 import { ApiError } from '../errors';
 
 export async function handleOpenConstitution(ctx: Ctx, _payload: Record<string, unknown>, uid: string | null): Promise<Record<string, never>> {
   const actor = await requireFacilitator(ctx, uid);
   await ctx.db.runTransaction(async (tx) => {
-    const accountSnap = await tx.get(ctx.db.doc(`accounts/${actor.uid}`));
-    if (accountSnap.data()?.['status'] !== 'active') throw new ApiError('account-suspended');
+    // Sin spec (análisis de seguridad del 29-11-2026): la cuenta releída pasa por `checkActor` (suspensión, rol y segundo factor).
+    await requireFacilitatorInTx(ctx, tx, actor.uid);
     const stateRef = ctx.db.doc('constitution/state');
     const state = (await tx.get(stateRef)).data() ?? {};
     if (state['isOpen'] === true) throw new ApiError('constitution-already-open');
