@@ -18,11 +18,18 @@ export interface IndexDef {
   fields: IndexField[];
 }
 
+/** Un índice de campo único dentro de una excepción (`fieldOverrides`). */
+export interface FieldOverrideIndex {
+  order?: 'ASCENDING' | 'DESCENDING';
+  arrayConfig?: 'CONTAINS';
+  queryScope: 'COLLECTION' | 'COLLECTION_GROUP';
+}
+
 export interface FieldOverride {
   collectionGroup: string;
   fieldPath: string;
-  ttl: true;
-  indexes: never[];
+  ttl?: true;
+  indexes: FieldOverrideIndex[];
 }
 
 export interface IndexFile {
@@ -31,17 +38,45 @@ export interface IndexFile {
 }
 
 /** Colecciones cuyos documentos caducan solos por `expiresAt` (RNF-7 (001), plan §4.4). */
+// Sin spec (análisis de seguridad del 29-11-2026): `proposals` y `generationDays` salen de la lista; la generación de imágenes se
+// retiró (RF-27 (021)) y ya nadie las escribe.
 export const TTL_COLLECTIONS = [
-  'proposals',
   'rateLimits',
-  'generationDays',
   'enrollmentRequests', // RF-8 (016) · 8.3, D-T12 (016)
   'uploadReservations', // RF-7 (016) · 7.3, D-T9 (016)
+  'invitations', // Sin spec (decisión del 29-11-2026): se borran 30 días después de aceptarse, cancelarse o vencer (por `purgeAt`)
 ] as const;
 
-/** Política TTL de Firestore sin índices de campo único: nadie consulta por `expiresAt`. */
+/**
+ * Campo de caducidad de cada colección TTL; por omisión, `expiresAt`. Las invitaciones usan `purgeAt` porque su `expiresAt` dice
+ * cuándo «vence» la invitación, no cuándo se borra (Sin spec, decisión del 29-11-2026).
+ */
+export const TTL_FIELDS: Readonly<Partial<Record<(typeof TTL_COLLECTIONS)[number], string>>> = { invitations: 'purgeAt' };
+
+/** Política TTL de Firestore sin índices de campo único: nadie consulta por el campo de caducidad. */
 export const ttlOverrides = (): FieldOverride[] =>
-  TTL_COLLECTIONS.map((collectionGroup) => ({ collectionGroup, fieldPath: 'expiresAt', ttl: true, indexes: [] }));
+  TTL_COLLECTIONS.map((collectionGroup) => ({ collectionGroup, fieldPath: TTL_FIELDS[collectionGroup] ?? 'expiresAt', ttl: true, indexes: [] }));
+
+/**
+ * Excepciones de índice de campo único con alcance de grupo de colecciones. Firestore indexa por omisión solo con alcance
+ * `COLLECTION`; una consulta `collectionGroup(...)` por un campo pide habilitar `COLLECTION_GROUP`. Como una excepción reemplaza los
+ * índices por omisión del campo, se repiten los de alcance `COLLECTION`.
+ * Sin spec (análisis de seguridad del 29-11-2026): `participants.uid`, para hallar las participaciones de una cuenta al
+ * suspenderla o reactivarla (`functions/src/commonActionSuspension.ts`).
+ */
+export const GROUP_FIELD_INDEXES: readonly { collectionGroup: string; fieldPath: string }[] = [{ collectionGroup: 'participants', fieldPath: 'uid' }];
+
+export const groupFieldOverrides = (): FieldOverride[] =>
+  GROUP_FIELD_INDEXES.map(({ collectionGroup, fieldPath }) => ({
+    collectionGroup,
+    fieldPath,
+    indexes: [
+      { order: 'ASCENDING', queryScope: 'COLLECTION' },
+      { order: 'DESCENDING', queryScope: 'COLLECTION' },
+      { arrayConfig: 'CONTAINS', queryScope: 'COLLECTION' },
+      { order: 'ASCENDING', queryScope: 'COLLECTION_GROUP' },
+    ],
+  }));
 
 const AUDIENCES: readonly ListAudience[] = ['visitor', 'member', 'archived-own', 'archived-all', 'mine'];
 
@@ -116,6 +151,6 @@ export function missingIndexes(file: IndexFile, required: readonly IndexDef[]): 
 }
 
 export function serializeIndexes(indexes: readonly IndexDef[]): string {
-  const file: IndexFile = { indexes: [...indexes], fieldOverrides: ttlOverrides() };
+  const file: IndexFile = { indexes: [...indexes], fieldOverrides: [...ttlOverrides(), ...groupFieldOverrides()] };
   return `${JSON.stringify(file, null, 2)}\n`;
 }

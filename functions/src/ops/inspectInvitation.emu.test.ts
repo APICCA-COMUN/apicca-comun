@@ -88,7 +88,7 @@ describe('inspectInvitation', () => {
     expect(await codeOf(handleInspectInvitation(ctx, { token: hashToken(token) }, null))).toBe('invitation-not-found');
   });
 
-  it('RF-8 (016) · 8.1: una invitación heredada, con el token en claro, se sigue encontrando', async () => {
+  it('Sin spec (análisis de seguridad del 29-11-2026): una invitación con el token en claro y sin tokenHash ya no se encuentra', async () => {
     await ctx.db.doc(`invitations/${keyOf('ana@ejemplo.org')}`).set({
       email: 'ana@ejemplo.org',
       token: 'token-heredado-en-claro-0123456789',
@@ -97,11 +97,7 @@ describe('inspectInvitation', () => {
       expiresAt: new Date(ctx.now().getTime() + 30 * 24 * 3600 * 1000),
       createdBy: facilitator,
     });
-    expect(await handleInspectInvitation(ctx, { token: 'token-heredado-en-claro-0123456789' }, null)).toEqual({
-      state: 'pending',
-      email: 'ana@ejemplo.org',
-      accountExists: false,
-    });
+    expect(await codeOf(handleInspectInvitation(ctx, { token: 'token-heredado-en-claro-0123456789' }, null))).toBe('invitation-not-found');
   });
 });
 

@@ -83,3 +83,61 @@ describe('VisibilityControl · etiquetas (002)', () => {
     expect(container.querySelector('.tag[data-condition="visibility"]')?.textContent).toBe('público');
   });
 });
+
+// Sin spec (análisis de seguridad del 29-11-2026), A6: hacer público un Ápice con ubicación exacta avisa antes de confirmar.
+describe('VisibilityControl · ubicación exacta', () => {
+  const notice = 'Este Ápice tiene ubicación exacta: si lo haces público, cualquier visitante verá el punto exacto.';
+
+  it('con ubicación exacta, «Hacer público» avisa y no llama a la op hasta confirmar', async () => {
+    const { client, calls } = fakeClient({ setVisibility: () => ({}) });
+    const { container } = render(<VisibilityControl id="a1" visibility="private" exactLocation client={client} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Hacer público' }));
+    expect(screen.getByRole('alert').textContent).toBe(notice);
+    expect(calls).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Hacer público' })).toBeNull();
+    expectBlocks(container);
+    await userEvent.click(screen.getByRole('button', { name: 'Hacer público de todos modos' }));
+    expect(calls).toEqual([{ op: 'setVisibility', payload: { id: 'a1', visibility: 'public' } }]);
+    expect(await screen.findByRole('status')).toBeTruthy();
+    expect(screen.queryByText(notice)).toBeNull();
+  });
+
+  it('«Cancelar» cierra el aviso sin llamar a la op y devuelve el foco al botón', async () => {
+    const { client, calls } = fakeClient({ setVisibility: () => ({}) });
+    render(<VisibilityControl id="a1" visibility="private" exactLocation client={client} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Hacer público' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancelar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(calls).toEqual([]);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hacer público' }));
+  });
+
+  it('sin ubicación exacta, hacer público sigue siendo un solo paso', async () => {
+    const { client, calls } = fakeClient({ setVisibility: () => ({}) });
+    render(<VisibilityControl id="a1" visibility="private" exactLocation={false} client={client} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Hacer público' }));
+    expect(calls).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Cancelar' })).toBeNull();
+  });
+
+  it('hacer privado un Ápice público con ubicación exacta no pide confirmación', async () => {
+    const { client, calls } = fakeClient({ setVisibility: () => ({}) });
+    render(<VisibilityControl id="a1" visibility="public" exactLocation client={client} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Hacer privado' }));
+    expect(calls[0]?.payload).toEqual({ id: 'a1', visibility: 'private' });
+  });
+
+  it('si la op falla tras confirmar, muestra el error y vuelve el botón inicial', async () => {
+    const { client } = fakeClient({
+      setVisibility: () => {
+        throw new ApiClientError('forbidden');
+      },
+    });
+    render(<VisibilityControl id="a1" visibility="private" exactLocation client={client} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Hacer público' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Hacer público de todos modos' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('No tienes permiso');
+    expect(screen.getByRole('button', { name: 'Hacer público' })).toBeTruthy();
+  });
+});

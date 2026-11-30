@@ -118,3 +118,40 @@ describe('firestore.rules · privacidad del punto exacto', () => {
     }
   });
 });
+
+// Sin spec (análisis de seguridad del 29-11-2026): redacción del historial por lotes en `functions/src/apiceStore.ts`.
+describe('firestore.rules · redacción del historial pendiente', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'apices/a1'), {
+        name: 'Huerta',
+        visibility: 'public',
+        isArchived: false,
+        authorUid: 'ana',
+        version: 2,
+        location: ZONE,
+        locationRedaction: { purgeBefore: 2, redactBefore: 0 },
+      });
+    });
+  });
+
+  it('RF-12 (001): con la marca puesta, otras cuentas activas no leen ni listan las versiones', async () => {
+    await assertFails(getDoc(doc(dbOf('beto'), 'apices/a1/versions/1')));
+    await assertFails(getDocs(collection(dbOf('beto'), 'apices/a1/versions')));
+    await assertSucceeds(getDoc(doc(dbOf('beto'), 'apices/a1')));
+  });
+
+  it('RF-12 (001): con la marca puesta, la autora y los facilitadores activos siguen leyendo el historial', async () => {
+    for (const actor of ['ana', 'fabi']) {
+      await assertSucceeds(getDoc(doc(dbOf(actor), 'apices/a1/versions/1')));
+      await assertSucceeds(getDocs(collection(dbOf(actor), 'apices/a1/versions')));
+    }
+  });
+
+  it('RF-12 (001): sin la marca, otras cuentas activas vuelven a leer el historial', async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'apices/a1'), { name: 'Huerta', visibility: 'public', isArchived: false, authorUid: 'ana', version: 2, location: ZONE });
+    });
+    await assertSucceeds(getDocs(collection(dbOf('beto'), 'apices/a1/versions')));
+  });
+});

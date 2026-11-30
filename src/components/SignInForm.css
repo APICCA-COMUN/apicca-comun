@@ -58,3 +58,8 @@
   font-size: var(--type-meta-size);
   font-weight: 700;
 }
+
+/* Sin spec (decisión del 29-11-2026): explicación del segundo paso (código TOTP), como texto corrido sin caja. */
+.sign-in-form__hint {
+  margin: 0;
+}

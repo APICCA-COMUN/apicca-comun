@@ -50,7 +50,7 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // RF-1 (001): solo los facilitadores activos ven las invitaciones, con el hash de su token (RF-8 (016)); las anteriores, con el token.
+    // RF-1 (001): solo los facilitadores activos ven las invitaciones, con el hash de su token (RF-8 (016)).
     match /invitations/{key} {
       allow read: if isActiveFacilitator();
       allow write: if false;
@@ -68,9 +68,15 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Sin spec (análisis de seguridad del 29-11-2026): mientras quede una redacción del historial por terminar
+    // (`locationRedaction`), alguna versión puede mostrar todavía el punto exacto; solo la leen la autora y Facilitación,
+    // que ya pueden leer el punto.
     // RF-12 (001): el historial lo ven solo cuentas activas que pueden ver el ápice; RNF-7 (001): sin escrituras.
     match /apices/{id}/versions/{n} {
-      allow read: if canSeeApiceHistory(id);
+      allow read: if canSeeApiceHistory(id)
+        && (get(apicePath(id)).data.get('locationRedaction', null) == null
+          || get(apicePath(id)).data.authorUid == request.auth.uid
+          || isActiveFacilitator());
       allow write: if false;
     }
 

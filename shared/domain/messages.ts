@@ -11,6 +11,8 @@ export const MESSAGES = {
   unauthenticated: 'Inicia sesión para continuar.',
   'account-suspended': 'Tu cuenta está suspendida. Escribe a quien facilita el espacio para retomarla.',
   forbidden: 'No tienes permiso para hacer esto.',
+  // Sin spec (decisión del 29-11-2026): la sesión de Facilitación no entró con el código TOTP (`shared/domain/secondFactor.ts`).
+  'second-factor-required': 'Para usar Facilitación, entra con el código de tu aplicación de autenticación.',
   // Invitaciones (RF-1 (001), RF-2 (001)).
   'account-exists': 'Ese correo ya tiene una cuenta.',
   'invitation-not-found': 'Este enlace de invitación no es válido.',
@@ -31,6 +33,8 @@ export const MESSAGES = {
   'message-too-long': 'El mensaje admite hasta 2.000 caracteres.',
   'consent-required': 'Para enviar la solicitud debes aceptar el tratamiento de datos.',
   'rate-limited': 'Hiciste demasiados intentos. Vuelve a intentarlo más tarde.',
+  // Sin spec (análisis de seguridad del 29-11-2026), A5: se agotó el tope diario de solicitudes de todo el sitio; no es culpa de quien escribe.
+  'enrollment-closed-today': 'Hoy llegaron muchas solicitudes. Vuelve a intentarlo mañana.',
   'reason-required': 'Escribe el motivo del descarte.',
   // Suspensión (RF-5 (001)).
   'cannot-suspend-facilitator': 'No se puede suspender a otra persona que facilita.',

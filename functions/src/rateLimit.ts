@@ -8,6 +8,8 @@
 import { createHmac } from 'node:crypto';
 import type { DocumentSnapshot, Transaction } from 'firebase-admin/firestore';
 import { FORUM_LIMITS } from '../../shared/domain/forum';
+import { logger } from 'firebase-functions/logger';
+import type { ErrorCode } from '../../shared/domain/messages';
 import type { Ctx } from './context';
 import { ApiError } from './errors';
 
@@ -17,6 +19,8 @@ const DAY_MS = 24 * HOUR_MS;
 export const ENROLLMENT_PER_IP_PER_HOUR = 5;
 export const ENROLLMENT_PER_DAY = 200;
 export const DAILY_KEY = 'enrollment-total';
+/** Sin spec (análisis de seguridad del 29-11-2026), A5: mensaje estable del registro cuando se agota el tope diario global; la alerta de Cloud Logging lo filtra por este texto. */
+export const ENROLLMENT_CAP_LOG = 'enrollment-daily-cap-reached';
 // Sin spec (análisis de seguridad del 29-11-2026), RF-2 (001), RF-8 (016) · 8.1: `inspectInvitation` y `register` no piden sesión;
 // solo tienen tope por origen y por hora. Sin tope global: uno global dejaría a cualquiera bloquear el registro de todas las personas.
 export const INSPECT_INVITATION_PER_IP_PER_HOUR = 30;
@@ -26,6 +30,10 @@ interface Rule {
   key: string;
   limit: number;
   windowMs: number;
+  /** Sin spec (análisis de seguridad del 29-11-2026), A5: código con el que falla esta regla si se agota (por omisión `rate-limited`). */
+  fullCode?: ErrorCode;
+  /** Mensaje de `logger.warn` al agotarse; sin datos personales ni origen. */
+  fullLog?: string;
 }
 
 /** Contexto con el origen de quien llama y la sal del hash; lo arma la callable (o la prueba). */
@@ -38,7 +46,10 @@ function nextCounter(snap: DocumentSnapshot | undefined, rule: Rule, now: Date):
   const start = snap?.exists ? (snap.get('windowStart') as { toDate(): Date }).toDate() : null;
   const open = start !== null && now.getTime() < start.getTime() + rule.windowMs;
   const count = open ? (snap?.get('count') as number) : 0;
-  if (count >= rule.limit) throw new ApiError('rate-limited');
+  if (count >= rule.limit) {
+    if (rule.fullLog !== undefined) logger.warn(rule.fullLog, { limit: rule.limit });
+    throw new ApiError(rule.fullCode ?? 'rate-limited');
+  }
   const windowStart = open && start !== null ? start : now;
   return { count: count + 1, windowStart, expiresAt: new Date(windowStart.getTime() + rule.windowMs) };
 }
@@ -80,7 +91,8 @@ export async function consumeEnrollmentSlot(ctx: Ctx): Promise<void> {
   const origin = originOf(ctx);
   await consume(ctx, [
     { key: `enrollment-ip-${origin}`, limit: ENROLLMENT_PER_IP_PER_HOUR, windowMs: HOUR_MS },
-    { key: DAILY_KEY, limit: ENROLLMENT_PER_DAY, windowMs: DAY_MS },
+    // Sin spec (análisis de seguridad del 29-11-2026), A5: si se agota el total, la persona no tiene la culpa y Facilitación lo ve en el registro.
+    { key: DAILY_KEY, limit: ENROLLMENT_PER_DAY, windowMs: DAY_MS, fullCode: 'enrollment-closed-today', fullLog: ENROLLMENT_CAP_LOG },
   ]);
 }
 

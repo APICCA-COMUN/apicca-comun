@@ -104,33 +104,41 @@ describe('resolveEnrollment · caducidad', () => {
     expect((await ctx.db.collection('invitations').get()).size).toBe(0);
   });
 
-  it('RF-8 (016) · 8.3: al aceptar una vigente se borra expiresAt para que el TTL no la elimine', async () => {
+  const expiry = (doc: Record<string, unknown>) => (doc['expiresAt'] as { toDate(): Date }).toDate().toISOString();
+
+  it('Sin spec (decisión del 29-11-2026): al aceptar una vigente expiresAt pasa a la resolución más 30 días, para que el TTL la borre entonces', async () => {
     const id = await seedRequest('ana@ejemplo.org', VIGENTE);
     await handleResolveEnrollment(ctx, { id, decision: 'accept' }, facilitator);
     const doc = await read(id);
     expect(doc['status']).toBe('accepted');
-    expect('expiresAt' in doc).toBe(false);
+    expect(expiry(doc)).toBe('2026-10-01T15:00:00.000Z');
   });
 
-  it('RF-8 (016) · 8.3: al descartar una vigente se borra expiresAt', async () => {
+  it('Sin spec (decisión del 29-11-2026): al descartar una vigente expiresAt pasa a la resolución más 30 días', async () => {
     const id = await seedRequest('ana@ejemplo.org', VIGENTE);
     await handleResolveEnrollment(ctx, { id, decision: 'discard', reason: 'No es del territorio' }, facilitator);
     const doc = await read(id);
     expect(doc['status']).toBe('discarded');
-    expect('expiresAt' in doc).toBe(false);
+    expect(expiry(doc)).toBe('2026-10-01T15:00:00.000Z');
   });
 
   it('RF-8 (016) · 8.3: si el correo ya tiene cuenta, la solicitud vigente conserva expiresAt', async () => {
     await seedAccount(ctx, { email: 'ana@ejemplo.org', username: 'ana' });
     const id = await seedRequest('ana@ejemplo.org', VIGENTE);
     expect(await handleResolveEnrollment(ctx, { id, decision: 'accept' }, facilitator)).toEqual({ accountExists: true });
-    expect('expiresAt' in (await read(id))).toBe(true);
+    expect(expiry(await read(id))).toBe(VIGENTE.toISOString());
   });
 
   it('RF-8 (016) · 8.3: una solicitud anterior a la 016, sin expiresAt, se sigue resolviendo', async () => {
     const id = await seedRequest('ana@ejemplo.org');
     await handleResolveEnrollment(ctx, { id, decision: 'discard', reason: 'x' }, facilitator);
     expect((await read(id))['status']).toBe('discarded');
+  });
+
+  it('Sin spec (decisión del 29-11-2026): una resuelta ya no cuenta como caducada ni como pendiente por su nuevo expiresAt', async () => {
+    const id = await seedRequest('ana@ejemplo.org', VIGENTE);
+    await handleResolveEnrollment(ctx, { id, decision: 'discard', reason: 'x' }, facilitator);
+    expect(await codeOf(handleResolveEnrollment(ctx, { id, decision: 'discard', reason: 'x' }, facilitator))).toBe('enrollment-resolved');
   });
 });
 

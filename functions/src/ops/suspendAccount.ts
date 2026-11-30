@@ -9,7 +9,7 @@
 // tope, así que entran en lo que quede de las 500 y el resto sale en lotes justo después, ya con la cuenta suspendida.
 // Si un lote falla, la cuenta queda suspendida y se vuelve a suspender: lo ya aplicado se salta (`suspended` ya está puesto).
 import { canSuspend } from '../../../shared/domain/access';
-import { requireFacilitator } from '../access';
+import { requireFacilitator, requireFacilitatorInTx } from '../access';
 import { commitBatches, splitByBudget, TX_WRITE_LIMIT, type WriteUnit } from '../chunkedWrites';
 import { planActionSuspension } from '../commonActionSuspension';
 import type { Ctx } from '../context';
@@ -18,14 +18,16 @@ import { applyStanceWithdrawals, planStanceWithdrawals } from '../withdrawStance
 import { readTarget } from './accountStatus';
 
 export async function handleSuspendAccount(ctx: Ctx, payload: Record<string, unknown>, uid: string | null): Promise<Record<string, never>> {
-  const actor = await requireFacilitator(ctx, uid);
+  const quick = await requireFacilitator(ctx, uid); // rechazo rápido; la decisión final se toma con la cuenta releída en la transacción
   const target = await readTarget(ctx, payload);
-  const permission = canSuspend({ uid: actor.uid, role: actor.role }, { uid: target.uid, role: target.account.role });
+  const permission = canSuspend({ uid: quick.uid, role: quick.role }, { uid: target.uid, role: target.account.role });
   if (!permission.ok) throw new ApiError(permission.code);
   const accountRef = ctx.db.doc(`accounts/${target.uid}`);
   let rest: WriteUnit[][] = [];
   await ctx.db.runTransaction(async (tx) => {
-    // Lecturas primero: la cuenta (su estado y rol pueden haber cambiado) y las posturas (D-T9 (004)).
+    // Lecturas primero: quien suspende (Sin spec, análisis de seguridad del 29-11-2026: si la suspendieron entre el chequeo y el commit,
+    // no suspende), la cuenta (su estado y rol pueden haber cambiado) y las posturas (D-T9 (004)).
+    const actor = await requireFacilitatorInTx(ctx, tx, uid);
     const fresh = await tx.get(accountRef);
     if (!fresh.exists) throw new ApiError('invalid-request');
     const recheck = canSuspend({ uid: actor.uid, role: actor.role }, { uid: target.uid, role: fresh.get('role') });

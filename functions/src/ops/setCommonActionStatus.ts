@@ -2,7 +2,7 @@
 // hace las tres; un facilitador solo archiva, y queda registrado quién. Reabrir vuelve a contar el tope de abiertas (D-4 (010)).
 import { Timestamp } from 'firebase-admin/firestore';
 import { canArchive, canManage, COMMON_ACTION_LIMITS, isListed, type CommonActionStatus } from '../../../shared/domain/commonActions';
-import { requireActor } from '../access';
+import { requireActor, requireActorInTx } from '../access';
 import type { Ctx } from '../context';
 import { ApiError } from '../errors';
 import { takeDailySlot } from '../rateLimit';
@@ -11,12 +11,14 @@ import { actionRef, readAction, readActionId } from './commonActionInput';
 const STATUSES: readonly CommonActionStatus[] = ['abierta', 'cerrada', 'archivada'];
 
 export async function handleSetCommonActionStatus(ctx: Ctx, payload: Record<string, unknown>, uid: string | null): Promise<Record<string, never>> {
-  const actor = await requireActor(ctx, uid);
+  await requireActor(ctx, uid); // rechazo rápido; la decisión final se toma con la cuenta releída en la transacción
   const ref = actionRef(ctx, readActionId(payload));
   const status = payload['status'];
   if (typeof status !== 'string' || !(STATUSES as readonly string[]).includes(status)) throw new ApiError('invalid-request');
   const target = status as CommonActionStatus;
   await ctx.db.runTransaction(async (tx) => {
+    // Sin spec (análisis de seguridad del 29-11-2026): la cuenta se relee en la transacción, antes de toda escritura.
+    const actor = await requireActorInTx(ctx, tx, uid);
     const { data } = await readAction(tx, ref);
     if (data.status === 'archivada') throw new ApiError('action-archived');
     const allowed = target === 'archivada' ? canArchive(actor, data) : canManage(actor, data);

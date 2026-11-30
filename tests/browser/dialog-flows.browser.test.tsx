@@ -96,10 +96,14 @@ function sessionDouble() {
 }
 
 const noAuth = {
-  signIn: vi.fn(() => Promise.resolve()),
+  signIn: vi.fn(() => Promise.resolve({ status: 'done' as const })),
   sendReset: vi.fn(() => Promise.resolve()),
   verifyResetCode: vi.fn(() => Promise.resolve('ana@ejemplo.org')),
   confirmReset: vi.fn(() => Promise.resolve()),
+  factorRequired: false,
+  factorState: vi.fn(() => Promise.resolve({ enrolled: false, signedInWithTotp: false, email: null })),
+  startTotpEnrollment: vi.fn(() => Promise.reject(new Error('sin uso'))),
+  finishTotpEnrollment: vi.fn(() => Promise.resolve()),
 } as AuthService;
 
 describe('Diálogos · flujos', () => {

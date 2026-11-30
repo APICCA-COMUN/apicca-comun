@@ -35,8 +35,21 @@ describe('cancelInvitation', () => {
     const data = (await ctx.db.doc(path('ana@ejemplo.org')).get()).data() as Record<string, unknown> & { cancelledAt: { toDate(): Date } };
     expect(data['status']).toBe('cancelled');
     expect(data['token']).toBeUndefined();
+    expect(data['tokenHash']).toBeUndefined();
     expect(data['cancelledBy']).toBe(facilitator);
     expect(data.cancelledAt.toDate().toISOString()).toBe('2026-09-05T10:00:00.000Z');
+  });
+
+  it('Sin spec (decisión del 29-11-2026): al anular se fija purgeAt a 30 días después de la anulación, también en una vencida', async () => {
+    ctx.setNow(new Date('2026-09-05T10:00:00Z'));
+    await handleCancelInvitation(ctx, { email: 'ana@ejemplo.org' }, facilitator);
+    const read = async () => ((await ctx.db.doc(path('ana@ejemplo.org')).get()).get('purgeAt') as { toDate(): Date }).toDate().toISOString();
+    expect(await read()).toBe('2026-10-05T10:00:00.000Z');
+    // Renovada y vencida, y anulada después: cuenta desde la anulación.
+    await handleInvite(ctx, { email: 'ana@ejemplo.org' }, facilitator);
+    ctx.setNow(new Date('2026-12-01T00:00:00Z'));
+    await handleCancelInvitation(ctx, { email: 'ana@ejemplo.org' }, facilitator);
+    expect(await read()).toBe('2026-12-31T00:00:00.000Z');
   });
 
   it('RF-1 (001): anula una vencida', async () => {

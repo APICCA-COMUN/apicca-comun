@@ -193,7 +193,8 @@ function Editor({ id, client, opened, latest, source, mayReadExact }: EditorProp
         baseVersion={base.version}
         submitLabel="Guardar cambios"
         showStatus
-        location={{ stored: base.location, exact, mayRaise: mayReadExact }}
+        // Sin spec (análisis de seguridad del 29-11-2026), A6: la visibilidad vigente avisa si «Exacta» queda en un Ápice público.
+        location={{ stored: base.location, exact, mayRaise: mayReadExact, visibility: latest.visibility }}
         onSubmit={(values, location) => send(values, base.version, location ?? KEEP)}
       />
     </section>

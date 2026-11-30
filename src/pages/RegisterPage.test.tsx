@@ -19,6 +19,10 @@ const unusedAuth: AuthService = {
   sendReset: () => Promise.reject(new Error('sin uso')),
   verifyResetCode: () => Promise.reject(new Error('sin uso')),
   confirmReset: () => Promise.reject(new Error('sin uso')),
+  factorRequired: false,
+  factorState: () => Promise.reject(new Error('sin uso')),
+  startTotpEnrollment: () => Promise.reject(new Error('sin uso')),
+  finishTotpEnrollment: () => Promise.reject(new Error('sin uso')),
 };
 
 /** La página con el `signIn` del doble inyectado por el contexto de autenticación, como en la app (RF-6 (017)). */
@@ -34,7 +38,7 @@ function ops(overrides: Partial<TestOps> = {}): TestOps {
   return {
     inspect: vi.fn().mockResolvedValue(pending),
     register: vi.fn().mockResolvedValue({ uid: 'u1' }),
-    signIn: vi.fn().mockResolvedValue(undefined),
+    signIn: vi.fn().mockResolvedValue({ status: 'done' }),
     ...overrides,
   };
 }

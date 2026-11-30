@@ -1,9 +1,9 @@
 // RF-4 (001), RF-8 (016) · 8.3, RF-9 (016) · 9.2, RF-3 (018) · La persona facilitadora acepta o descarta una solicitud
 // de ingreso, una sola vez: todo ocurre en una transacción (D-T11 (018)).
-import { FieldValue } from 'firebase-admin/firestore';
 import { isEnrollmentExpired, validateDiscardReason } from '../../../shared/domain/enrollment';
 import type { TimestampLike } from '../../../shared/domain/order';
-import { requireFacilitator } from '../access';
+import { personalDataPurgeAt } from '../../../shared/domain/retention';
+import { requireFacilitator, requireFacilitatorInTx } from '../access';
 import type { Ctx } from '../context';
 import { ApiError } from '../errors';
 import { readSafeId } from '../ids';
@@ -16,7 +16,7 @@ export async function handleResolveEnrollment(
   payload: Record<string, unknown>,
   uid: string | null,
 ): Promise<EnrollmentResolution> {
-  const actor = await requireFacilitator(ctx, uid);
+  await requireFacilitator(ctx, uid); // rechazo rápido; la decisión final se toma con la cuenta releída en la transacción
   const id = readSafeId(payload, 'id');
   const { decision, reason } = payload;
   if (decision !== 'accept' && decision !== 'discard') throw new ApiError('invalid-request');
@@ -27,6 +27,8 @@ export async function handleResolveEnrollment(
   // Si dos facilitadores chocan, Firestore reintenta la transacción del segundo, que ya la encuentra resuelta
   // (RF-3 (018) · 3.1 a 3.3).
   return ctx.db.runTransaction(async (tx): Promise<EnrollmentResolution> => {
+    // Sin spec (análisis de seguridad del 29-11-2026): la cuenta de quien actúa se relee en la transacción, antes de toda escritura.
+    const actor = await requireFacilitatorInTx(ctx, tx, uid);
     const snap = await tx.get(ref);
     if (!snap.exists) throw new ApiError('invalid-request');
     if (snap.get('status') !== 'pending') throw new ApiError('enrollment-resolved');
@@ -36,7 +38,9 @@ export async function handleResolveEnrollment(
     if (isEnrollmentExpired(expiresAt ? { ...stamped, expiresAt } : stamped, ctx.now())) {
       throw new ApiError('enrollment-expired');
     }
-    const resolved = { resolvedBy: actor.uid, resolvedAt: ctx.now(), expiresAt: FieldValue.delete() };
+    // Sin spec (decisión del 29-11-2026): la TTL sobre `expiresAt` borra la solicitud resuelta 30 días después de resolverse
+    // (antes se quitaba `expiresAt` y las resueltas vivían para siempre).
+    const resolved = { resolvedBy: actor.uid, resolvedAt: ctx.now(), expiresAt: personalDataPurgeAt(ctx.now()) };
 
     if (discardReason?.ok) {
       tx.update(ref, { status: 'discarded', reason: discardReason.value, ...resolved });

@@ -1,0 +1,37 @@
+/* RF-3 (001) · Sin spec (decisión del 29-11-2026): inscripción del segundo factor. Texto corrido y bloques del sistema,
+   sin cajas propias; la clave en monoespaciado (`base.css`) y partida para que no desborde en teléfono. Solo tokens. */
+.totp-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.totp-setup > h2,
+.totp-setup > p {
+  margin: 0;
+}
+
+.totp-setup__key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  max-inline-size: 100%;
+}
+
+.totp-setup__key code {
+  font-size: var(--type-subheading-size);
+  overflow-wrap: anywhere;
+}
+
+.totp-setup__status {
+  font-size: var(--type-meta-size);
+  color: var(--text-muted);
+}
+
+.totp-setup__manual {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+}

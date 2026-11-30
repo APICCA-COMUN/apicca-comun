@@ -15,10 +15,16 @@ import { firestoreHistorySource } from './data/versions';
 import { expectOnePrimary } from './testing/expectActions';
 
 const authDouble: AuthService = {
-  signIn: async () => {},
+  signIn: async () => ({ status: 'done' }),
   sendReset: async () => {},
   verifyResetCode: async () => 'ana@ejemplo.org',
   confirmReset: async () => {},
+  factorRequired: false,
+  factorState: async () => ({ enrolled: false, signedInWithTotp: false, email: null }),
+  startTotpEnrollment: async () => {
+    throw new Error('sin uso');
+  },
+  finishTotpEnrollment: async () => {},
 };
 
 const FACILITATOR: SessionState = { status: 'person', uid: 'fab', role: 'facilitator', username: 'fabi' };

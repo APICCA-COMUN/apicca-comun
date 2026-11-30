@@ -1,11 +1,13 @@
 // Pruebas de FacilitationShell (RF-7 (003) · 7.9, 7.4, RF-13 (019) · 13.1, 13.2, D-T7 (019), RF-18 (019) · 18.1, D-T12 (019)):
 // RF-2 (024) · 2.1: sin el rol de facilitación, la página tiene un solo h1. RF-9 (024) · 9.1: sin sesión ofrece entrar.
 // el menú interno marca su página vigente, el título es h1 y LinkBox muestra el enlace abreviado y copia el completo.
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FACILITATION_MENU } from '../../shared/domain/navigation';
-import { SessionProvider, type SessionState } from '../app/session';
+import { SessionProvider, type SessionSource, type SessionState } from '../app/session';
+import { AuthServiceContext, type FactorState } from '../data/authService';
+import { fakeAuth } from '../testing/fakeAuth';
 import { AsFacilitator } from '../testing/facilitationDoubles';
 import { FacilitationShell, LinkBox, shortenLink } from './FacilitationShell';
 
@@ -143,5 +145,105 @@ describe('FacilitationShell sin permiso · RF-2 (024), RF-9 (024)', () => {
   it.each(NO_ROLE.slice(1))('RF-9 (024) · 9.1: %s no ve «Entrar»', (_name, session) => {
     setupWith(session);
     expect(screen.queryByRole('link', { name: 'Entrar' })).toBeNull();
+  });
+});
+
+// Sin spec (decisión del 29-11-2026): compuerta del segundo factor TOTP de Facilitación.
+describe('FacilitationShell · segundo factor', () => {
+  const state = (enrolled: boolean, signedInWithTotp: boolean): FactorState => ({ enrolled, signedInWithTotp, email: 'fab@ejemplo.org' });
+
+  /** Sesión de Facilitación con fuente controlable, para ver qué pasa al salir. */
+  function facilitatorSource() {
+    let emit: (uid: string | null) => void = () => undefined;
+    const signOut = vi.fn(async () => emit(null));
+    const source: SessionSource = {
+      onAuth: (callback) => {
+        emit = (uid) => act(() => callback(uid));
+        callback('fab');
+        return () => undefined;
+      },
+      onAccount: (uid, callback) => {
+        callback({ email: `${uid}@ejemplo.org`, name: uid, username: 'fabi', role: 'facilitator', status: 'active' });
+        return () => undefined;
+      },
+      signOut,
+    };
+    return { source, signOut };
+  }
+
+  function setupGate(auth: ReturnType<typeof fakeAuth>) {
+    window.history.replaceState(null, '', '/facilitacion/cuentas');
+    const { source, signOut } = facilitatorSource();
+    render(
+      <AuthServiceContext.Provider value={auth}>
+        <SessionProvider source={source}>
+          <FacilitationShell title="Cuentas">{() => <p>contenido</p>}</FacilitationShell>
+        </SessionProvider>
+      </AuthServiceContext.Provider>,
+    );
+    return { signOut };
+  }
+
+  it('RF-3 (001): sin exigencia (demo y pruebas) muestra el contenido y no consulta el factor', async () => {
+    const auth = fakeAuth({ factorRequired: false });
+    setupGate(auth);
+    expect(await screen.findByText('contenido')).toBeTruthy();
+    expect(auth.factorState).not.toHaveBeenCalled();
+  });
+
+  it('RF-3 (001): con exigencia y sesión TOTP muestra el contenido', async () => {
+    setupGate(fakeAuth({ factorRequired: true, factorState: vi.fn(() => Promise.resolve(state(true, true))) }));
+    expect(await screen.findByText('contenido')).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Facilitación' })).toBeTruthy();
+  });
+
+  it('RF-3 (001): con exigencia y sin factor inscrito muestra la inscripción en lugar del contenido', async () => {
+    setupGate(fakeAuth({ factorRequired: true, factorState: vi.fn(() => Promise.resolve(state(false, false))) }));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Activa el segundo factor' })).toBeTruthy();
+    expect(screen.queryByText('contenido')).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Facilitación' })).toBeNull();
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Cuentas']);
+  });
+
+  it('RF-3 (001): con factor inscrito pero sesión sin TOTP pide salir y volver a entrar', async () => {
+    const { signOut } = setupGate(fakeAuth({ factorRequired: true, factorState: vi.fn(() => Promise.resolve(state(true, false))) }));
+    expect(await screen.findByText(/esta sesión empezó antes de inscribirla/)).toBeTruthy();
+    expect(screen.queryByText('contenido')).toBeNull();
+    const exit = screen.getByRole('button', { name: 'Salir' });
+    expect(exit.className).toBe('block action-primary');
+    await userEvent.click(exit);
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('link', { name: 'Entrar' })).toBeTruthy();
+  });
+
+  it('RF-3 (001): mientras comprueba el factor no muestra el contenido', () => {
+    setupGate(fakeAuth({ factorRequired: true, factorState: vi.fn(() => new Promise<FactorState>(() => undefined)) }));
+    expect(screen.getByText('Cargando…')).toBeTruthy();
+    expect(screen.queryByText('contenido')).toBeNull();
+  });
+
+  it('RF-3 (001): si no puede comprobar el factor, no muestra el contenido y lo dice', async () => {
+    setupGate(fakeAuth({ factorRequired: true, factorState: vi.fn(() => Promise.reject(new Error('red'))) }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/No pudimos comprobar tu segundo factor/);
+    expect(screen.queryByText('contenido')).toBeNull();
+  });
+
+  it('RF-3 (001): al terminar la inscripción cierra la sesión y pide entrar de nuevo con el código', async () => {
+    const secret = { secretKey: 'ABCDEFGH', enrollmentCompletionDeadline: 'x', generateQrCodeUrl: () => 'otpauth://totp/x' };
+    const auth = fakeAuth({
+      factorRequired: true,
+      factorState: vi.fn(() => Promise.resolve(state(false, false))),
+      startTotpEnrollment: vi.fn(() => Promise.resolve(secret)),
+    });
+    const { signOut } = setupGate(auth);
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Contraseña'), 'una-clave-larga');
+    await user.click(screen.getByRole('button', { name: 'Continuar' }));
+    await user.type(await screen.findByLabelText('Código de tu aplicación de autenticación'), '123456');
+    await user.click(screen.getByRole('button', { name: 'Terminar' }));
+    expect(auth.finishTotpEnrollment).toHaveBeenCalledWith(secret, '123456');
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect((await screen.findByRole('status')).textContent).toMatch(/quedó inscrita\. Entra de nuevo con tu contraseña y el código/);
+    expect(screen.getByRole('link', { name: 'Entrar' }).getAttribute('href')).toBe('/entrar');
   });
 });

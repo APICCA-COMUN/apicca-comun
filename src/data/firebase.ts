@@ -15,6 +15,15 @@ export function shouldUseEmulators(env: { DEV: boolean; VITE_USE_EMULATORS?: str
   return env.DEV && env.VITE_USE_EMULATORS === 'true';
 }
 
+/**
+ * Proyecto de Firebase del sitio; sin variable, el de la demo y las pruebas. Sin spec (decisión del 29-11-2026):
+ * también decide si se exige el segundo factor de Facilitación (`isEmulatorProject`).
+ */
+export function firebaseProjectId(env: Record<string, unknown> = import.meta.env): string {
+  const id = env['VITE_FIREBASE_PROJECT_ID'];
+  return typeof id === 'string' ? id : 'demo-apicca';
+}
+
 interface Services {
   app: FirebaseApp;
   auth: Auth;
@@ -40,7 +49,7 @@ export function firebase(): Services {
   const app = initializeApp({
     apiKey: env.VITE_FIREBASE_API_KEY ?? 'demo-key',
     authDomain: env.VITE_FIREBASE_AUTH_DOMAIN ?? 'demo-apicca.firebaseapp.com',
-    projectId: env.VITE_FIREBASE_PROJECT_ID ?? 'demo-apicca',
+    projectId: firebaseProjectId(env),
     storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET ?? 'demo-apicca.appspot.com',
     appId: env.VITE_FIREBASE_APP_ID ?? 'demo-app',
   });

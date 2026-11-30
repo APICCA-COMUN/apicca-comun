@@ -121,7 +121,7 @@ export function ApiceView({ id, source = firestoreApiceSource, client = api, amp
           </Link>
         ) : null}
       </div>
-      {canChangeVisibility(viewer, apice) ? <VisibilityControl id={apice.id} visibility={apice.visibility} client={client} /> : null}
+      {canChangeVisibility(viewer, apice) ? <VisibilityControl id={apice.id} visibility={apice.visibility} exactLocation={apice.location?.precision === 'exact'} client={client} /> : null}
       {canArchive(viewer, apice) ? <ArchiveControls id={apice.id} isArchived={apice.isArchived} client={client} /> : null}
     </article>
   );

@@ -153,8 +153,8 @@ const DAY_MS = 24 * HOUR_MS;
 /** Milisegundos desde la medianoche de Bogotá (UTC-5, sin horario de verano). */
 const bogotaTimeOfDay = (ms: number): number => (((ms - 5 * HOUR_MS) % DAY_MS) + DAY_MS) % DAY_MS;
 const bogotaClock = (ms: number): string => new Date(ms - 5 * HOUR_MS).toISOString().replace('T', ' ').slice(0, 16);
-/** Plazos que la operación calcula hacia adelante (la propuesta abierta sigue abierta; la solicitud y la invitación caducan): no son momentos que ya ocurrieron. */
-const DEADLINES = new Set(['closesAt', 'expiresAt']);
+/** Plazos que la operación calcula hacia adelante (la propuesta abierta sigue abierta; la solicitud y la invitación caducan, y `purgeAt` es el borrado de la invitación 30 días después, Sin spec, decisión del 29-11-2026): no son momentos que ya ocurrieron. */
+const DEADLINES = new Set(['closesAt', 'expiresAt', 'purgeAt']);
 
 /** Todos los instantes guardados en Firestore, con su ruta, bajando por las subcolecciones. */
 async function moments(db: Firestore): Promise<{ path: string; field: string; ms: number }[]> {

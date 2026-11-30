@@ -1,16 +1,18 @@
 // RF-5 (009), RNF-2 (009) · Archivar un mensaje: lo hace su autora o un facilitador; no se borra, queda quién y cuándo.
 // El mensaje de apertura se archiva con el hilo (`archiveThread`), no por separado.
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
-import { requireActor } from '../access';
+import { requireActor, requireActorInTx } from '../access';
 import type { Ctx } from '../context';
 import { ApiError } from '../errors';
 import { readMessageId, readThreadId } from './forumInput';
 
 export async function handleArchiveMessage(ctx: Ctx, payload: Record<string, unknown>, uid: string | null): Promise<Record<string, never>> {
-  const actor = await requireActor(ctx, uid);
+  await requireActor(ctx, uid); // rechazo rápido; la decisión final se toma con la cuenta releída en la transacción
   const threadRef = ctx.db.doc(`threads/${readThreadId(payload)}`);
   const ref = threadRef.collection('messages').doc(readMessageId(payload));
   await ctx.db.runTransaction(async (tx) => {
+    // Sin spec (análisis de seguridad del 29-11-2026): la cuenta se relee en la transacción, antes de toda escritura.
+    const actor = await requireActorInTx(ctx, tx, uid);
     const [thread, message] = await Promise.all([tx.get(threadRef), tx.get(ref)]);
     if (!thread.exists) throw new ApiError('thread-not-found');
     if (!message.exists) throw new ApiError('message-not-found');

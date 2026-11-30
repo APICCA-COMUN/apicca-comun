@@ -1,10 +1,12 @@
 // T-1.23: ventanas y topes con TTL por clave (RF-4 (001), D-T16 (001)).
-import { beforeEach, describe, expect, it } from 'vitest';
+import { logger } from 'firebase-functions/logger';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './errors';
 import { clearEmulators, createTestCtx, type TestCtx } from './testing';
 import {
   DAILY_KEY,
   DAILY_QUOTAS,
+  ENROLLMENT_CAP_LOG,
   consumeDailySlot,
   consumeEnrollmentSlot,
   withOrigin,
@@ -58,9 +60,41 @@ describe('rateLimit', () => {
       expiresAt: new Date(ctx.now().getTime() + 24 * 3600 * 1000),
     });
     await consumeEnrollmentSlot(from('198.51.100.1'));
-    expect(await codeOf(consumeEnrollmentSlot(from('198.51.100.2')))).toBe('rate-limited');
+    expect(await codeOf(consumeEnrollmentSlot(from('198.51.100.2')))).toBe('enrollment-closed-today');
     ctx.setNow(new Date('2026-09-02T15:00:00Z'));
     expect(await codeOf(consumeEnrollmentSlot(from('198.51.100.2')))).toBeUndefined();
+  });
+
+  // Sin spec (análisis de seguridad del 29-11-2026), A5: el tope global no culpa a la persona y deja un aviso estable en el registro.
+  describe('tope global de inscripciones', () => {
+    const fillDaily = (count: number) =>
+      ctx.db.doc(`rateLimits/${DAILY_KEY}`).set({ count, windowStart: ctx.now(), expiresAt: new Date(ctx.now().getTime() + 24 * 3600 * 1000) });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('RF-4 (001): al agotarse el total diario falla con enrollment-closed-today y registra un aviso sin IP ni origen', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      await fillDaily(200);
+      expect(await codeOf(consumeEnrollmentSlot(from('198.51.100.9')))).toBe('enrollment-closed-today');
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toBe(ENROLLMENT_CAP_LOG);
+      expect(ENROLLMENT_CAP_LOG).toBe('enrollment-daily-cap-reached');
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('198.51.100.9');
+    });
+
+    it('RF-4 (001): el tope por origen sigue con rate-limited y no registra el aviso del total', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      for (let i = 0; i < 5; i += 1) await consumeEnrollmentSlot(from('203.0.113.7'));
+      expect(await codeOf(consumeEnrollmentSlot(from('203.0.113.7')))).toBe('rate-limited');
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('RF-4 (001): si se agotan los dos a la vez, gana el del origen (rate-limited)', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      for (let i = 0; i < 5; i += 1) await consumeEnrollmentSlot(from('203.0.113.7'));
+      await fillDaily(200);
+      expect(await codeOf(consumeEnrollmentSlot(from('203.0.113.7')))).toBe('rate-limited');
+      expect(warn).not.toHaveBeenCalled();
+    });
   });
 
   it('RF-4 (001): la clave no contiene la IP en claro y cada documento lleva su vencimiento (TTL)', async () => {

@@ -56,6 +56,20 @@ describe('RequestPage', () => {
     expect(texts[0]).toBe(texts[1]);
   });
 
+  // Sin spec (análisis de seguridad del 29-11-2026), A5.
+  it('RF-4 (001): si se agotó el tope diario de todo el sitio, el aviso no culpa a la persona y conserva lo escrito', async () => {
+    const o = ops(vi.fn().mockRejectedValue(new ApiClientError('enrollment-closed-today')));
+    const user = userEvent.setup();
+    render(<RequestPage ops={o} />);
+    await fill(user);
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: 'Enviar solicitud' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Hoy llegaron muchas solicitudes. Vuelve a intentarlo mañana.');
+    expect(alert.textContent).not.toMatch(/demasiados intentos/i);
+    expect((screen.getByLabelText('Mensaje') as HTMLTextAreaElement).value).toBe('Quiero co-crear');
+  });
+
   it('RF-4 (001): si el envío falla mantiene lo escrito', async () => {
     const o = ops(vi.fn().mockRejectedValue(new ApiClientError('rate-limited')));
     const user = userEvent.setup();

@@ -7,6 +7,12 @@ export const formatDegrees = (value: number): string => String(Number(value.toFi
 /** Cómo se dice la zona de una ubicación aproximada: una celda de unos 5 km² (D-6 (021)). */
 export const ZONE_SIZE_TEXT = 'zona de ≈ 5 km²';
 
+/** Sin spec (análisis de seguridad del 29-11-2026), A6: aviso del selector cuando la precisión es exacta y el Ápice es público. */
+export const PUBLIC_EXACT_NOTICE = 'Este Ápice es público: cualquier visitante verá el punto exacto.';
+
+/** Sin spec (análisis de seguridad del 29-11-2026), A6: aviso previo a hacer público un Ápice que tiene ubicación exacta. */
+export const MAKE_PUBLIC_EXACT_NOTICE = 'Este Ápice tiene ubicación exacta: si lo haces público, cualquier visitante verá el punto exacto.';
+
 /** «Sin ubicación» si falta; si no, la zona o el punto exacto (RF-9 (001), RF-5 (021) · 5.2). */
 export function describeLocation(location: Location | null | undefined): string {
   if (!location) return 'Sin ubicación';

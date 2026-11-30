@@ -1,6 +1,6 @@
 // RF-6 (001), RF-9 (001), RF-7 (016) · 7.1, RF-3 (017) · Crear un ápice: privado, en «idea» salvo que se pida otro estado, con su versión 1 y su autoría.
 import { INITIAL_APICE_STATUS } from '../../../shared/domain/apice';
-import { requireActor } from '../access';
+import { requireActor, requireActorInTx } from '../access';
 import { createApiceDoc } from '../apiceStore';
 import { ApiError } from '../errors';
 import type { Ctx } from '../context';
@@ -17,6 +17,10 @@ export async function handleCreateApice(ctx: Ctx, payload: Record<string, unknow
   }
   const location = change.mode === 'set' ? { location: { point: change.point, precision: change.precision } } : {};
   // RF-7 (016) · 7.1, RF-3 (017): cuota diaria por persona, cobrada en la transacción que crea el ápice.
-  const charge = (tx: Transaction) => takeDailySlot(ctx, tx, 'apice', actor.uid);
+  // Sin spec (análisis de seguridad del 29-11-2026): la cuenta se relee en la transacción, antes de escribir.
+  const charge = async (tx: Transaction) => {
+    await requireActorInTx(ctx, tx, actor.uid);
+    return takeDailySlot(ctx, tx, 'apice', actor.uid);
+  };
   return createApiceDoc(ctx, { content, author: { uid: actor.uid, username: actor.username }, ...location, charge });
 }

@@ -96,7 +96,12 @@ export function RegisterPage({ token, ops = realRegisterOps }: { token: string; 
         return;
       }
       try {
-        await auth.signIn(inspection.email, password);
+        const signedIn = await auth.signIn(inspection.email, password);
+        // Sin spec (decisión del 29-11-2026): una cuenta recién creada no tiene segundo factor; si lo pidiera, se pasa a entrar.
+        if (signedIn.status === 'second-factor') {
+          setCreated(true);
+          return;
+        }
       } catch {
         // El registro ya tuvo éxito: reintentar chocaría con «invitation-used», así que se pasa a entrar.
         setCreated(true);

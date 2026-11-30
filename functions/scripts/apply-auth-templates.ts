@@ -67,7 +67,8 @@ function differences(plan: Plan, current: Partial<Record<Field, string>>): Field
   return (Object.keys(plan.fields) as Field[]).filter((field) => plan.fields[field] !== current[field]);
 }
 
-function option(args: string[], flag: string): string | undefined {
+/** Valor de una opción de la línea de órdenes (`--project apicca-com`); lo comparte `apply-auth-mfa.ts`. */
+export function option(args: string[], flag: string): string | undefined {
   const at = args.indexOf(flag);
   return at === -1 ? undefined : args[at + 1];
 }
@@ -117,7 +118,8 @@ function accessToken(): string {
   return execFileSync('gcloud', ['auth', 'print-access-token'], { encoding: 'utf8' }).trim();
 }
 
-function realHttp(project: string): HttpClient {
+/** Cliente de la API de administración de Identity Toolkit con el token de gcloud; lo comparte `apply-auth-mfa.ts`. */
+export function realHttp(project: string): HttpClient {
   const headers = () => ({
     Authorization: `Bearer ${accessToken()}`,
     'Content-Type': 'application/json',
@@ -134,17 +136,20 @@ function realHttp(project: string): HttpClient {
   };
 }
 
+/** Pregunta en la terminal; solo «s», «sí» o «y» confirman. Lo comparten los scripts de Auth. */
+export async function askInTerminal(question: string): Promise<boolean> {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await rl.question(`${question} (s/N) `);
+  rl.close();
+  return /^(s|sí|si|y|yes)$/i.test(answer.trim());
+}
+
 async function main(args: string[]): Promise<number> {
   const project = option(args, '--project') ?? '';
   return runApplyAuthTemplates(args, {
     http: realHttp(project),
     log: (line) => console.log(line),
-    confirm: async (question) => {
-      const rl = createInterface({ input: process.stdin, output: process.stdout });
-      const answer = await rl.question(`${question} (s/N) `);
-      rl.close();
-      return /^(s|sí|si|y|yes)$/i.test(answer.trim());
-    },
+    confirm: askInTerminal,
   });
 }
 

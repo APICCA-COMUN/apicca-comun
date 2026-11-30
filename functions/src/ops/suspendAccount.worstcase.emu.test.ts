@@ -104,6 +104,9 @@ describe('suspendAccount · peor caso de escrituras', () => {
     const hidden = await ctx.db.collectionGroup('participants').where('uid', '==', beto).where('suspended', '==', true).get();
     expect(hidden.size).toBe(60);
     expect((await ctx.db.doc('commonActions/x59').get()).get('participantCount')).toBe(1);
+    // Sin spec (análisis de seguridad del 29-11-2026): la lista pública ya no delata a la cuenta suspendida.
+    expect((await ctx.db.doc('commonActions/x59').get()).get('participantUids')).toEqual([ana]);
+    expect((await ctx.db.collection('commonActions').where('participantUids', 'array-contains', beto).get()).size).toBe(0);
 
     commits.length = 0;
     await handleReactivateAccount(ctx, { uid: beto }, fabi);
@@ -111,6 +114,7 @@ describe('suspendAccount · peor caso de escrituras', () => {
     const back = await ctx.db.collectionGroup('participants').where('uid', '==', beto).where('suspended', '==', false).get();
     expect(back.size).toBe(60);
     expect((await ctx.db.doc('commonActions/x59').get()).get('participantCount')).toBe(2);
+    expect((await ctx.db.collection('commonActions').where('participantUids', 'array-contains', beto).get()).size).toBe(60);
   }, 120_000);
 
   it('RF-9 (010): 300 participaciones (600 escrituras, sin propuestas) se ocultan y se devuelven completas', async () => {
@@ -120,10 +124,13 @@ describe('suspendAccount · peor caso de escrituras', () => {
     expect(Math.max(...commits)).toBeLessThanOrEqual(500);
     expect((await ctx.db.collectionGroup('participants').where('uid', '==', beto).where('suspended', '==', true).get()).size).toBe(300);
     expect((await ctx.db.doc('commonActions/x299').get()).get('participantCount')).toBe(1);
+    // Sin spec (análisis de seguridad del 29-11-2026): en todas se saca el uid de la lista, no solo en las del primer lote.
+    expect((await ctx.db.collection('commonActions').where('participantUids', 'array-contains', beto).get()).size).toBe(0);
     commits.length = 0;
     await handleReactivateAccount(ctx, { uid: beto }, fabi);
     expect(Math.max(...commits)).toBeLessThanOrEqual(500);
     expect((await ctx.db.collectionGroup('participants').where('uid', '==', beto).where('suspended', '==', false).get()).size).toBe(300);
     expect((await ctx.db.doc('commonActions/x299').get()).get('participantCount')).toBe(2);
+    expect((await ctx.db.collection('commonActions').where('participantUids', 'array-contains', beto).get()).size).toBe(300);
   }, 120_000);
 });

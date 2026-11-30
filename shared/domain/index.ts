@@ -14,6 +14,7 @@ export * from './enrollment';
 export * from './forum';
 export * from './indexes';
 export * from './invitations';
+export * from './retention';
 export * from './limits';
 export * from './location';
 export * from './messages';

@@ -2,7 +2,7 @@
 // y, si llegan, sus ápices. Cada edición guarda su versión en `versions/{n}` (Principio 6).
 import { Timestamp } from 'firebase-admin/firestore';
 import { canManage } from '../../../shared/domain/commonActions';
-import { requireActor } from '../access';
+import { requireActor, requireActorInTx } from '../access';
 import type { Ctx } from '../context';
 import { ApiError } from '../errors';
 import { takeDailySlot } from '../rateLimit';
@@ -19,13 +19,15 @@ import {
 } from './commonActionInput';
 
 export async function handleEditCommonAction(ctx: Ctx, payload: Record<string, unknown>, uid: string | null): Promise<{ version: number }> {
-  const actor = await requireActor(ctx, uid);
+  await requireActor(ctx, uid); // rechazo rápido; la decisión final se toma con la cuenta releída en la transacción
   const ref = actionRef(ctx, readActionId(payload));
   const title = readActionTitle(payload['title']);
   const description = readActionDescription(payload['description']);
   const axis = readOptionalAxis(payload['axis']);
   const newIds = payload['apiceIds'] === undefined ? null : readApiceIds(payload['apiceIds']);
   return ctx.db.runTransaction(async (tx) => {
+    // Sin spec (análisis de seguridad del 29-11-2026): la cuenta se relee en la transacción, antes de toda escritura.
+    const actor = await requireActorInTx(ctx, tx, uid);
     const { data } = await readAction(tx, ref);
     if (data.status === 'archivada') throw new ApiError('action-archived');
     if (!canManage(actor, data)) throw new ApiError('not-action-author');

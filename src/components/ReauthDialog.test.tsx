@@ -1,7 +1,7 @@
 // RF-14 (019), D-T8 (019): la reautenticación no se cierra por Esc ni por el navegador; solo entrar o «Descartar y salir».
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createDrafts, DraftsContext, useDraft } from '../app/drafts';
 import { SessionProvider, type SessionSource } from '../app/session';
 import { AuthServiceContext } from '../data/authService';
@@ -98,6 +98,28 @@ describe('ReauthDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Entrar' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/correo o la contraseña/);
     expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  // Sin spec (decisión del 29-11-2026): el diálogo hereda el segundo paso de SignInForm sin cambios propios.
+  it('RF-3 (001): con segundo factor el diálogo pide el código, ofrece «Volver» y conserva el texto', async () => {
+    const complete = vi.fn(() => Promise.resolve());
+    const { setUid } = setup(fakeAuth({ signIn: vi.fn(() => Promise.resolve({ status: 'second-factor' as const, complete })) }));
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('Ficha'), 'agua para todas');
+    await setUid(null);
+    await user.type(await screen.findByLabelText('Correo'), 'u1@ejemplo.org');
+    await user.type(screen.getByLabelText('Contraseña'), 'una-clave-larga');
+    await user.click(screen.getByRole('button', { name: 'Entrar' }));
+    const field = await screen.findByLabelText('Código de tu aplicación de autenticación');
+    expect(document.activeElement).toBe(field);
+    expect(screen.getByRole('dialog').contains(screen.getByRole('button', { name: 'Volver' }))).toBe(true);
+    expect(primaryActions(document.body).map((b) => b.textContent?.trim())).toEqual(['Entrar']);
+    await user.type(field, '123456');
+    await user.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect(complete).toHaveBeenCalledWith('123456');
+    await setUid('u1');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect((screen.getByLabelText('Ficha') as HTMLTextAreaElement).value).toBe('agua para todas');
   });
 
   it('RNF-10 (001): si entra otra persona, el texto de la anterior se descarta', async () => {

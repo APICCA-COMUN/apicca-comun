@@ -14,7 +14,7 @@
     "trailingSlash": false,
     "rewrites": [
       {
-        "source": "**",
+        "regex": "^/[^.]*$",
         "destination": "/index.html"
       }
     ],

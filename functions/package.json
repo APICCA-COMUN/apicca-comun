@@ -14,6 +14,8 @@
     "bootstrap": "tsc -p tsconfig.scripts.json && node lib-scripts/functions/scripts/bootstrap-facilitator.js",
     "migrate-database": "tsc -p tsconfig.scripts.json && node lib-scripts/functions/scripts/migrate-database.js",
     "apply-auth-templates": "tsc -p tsconfig.scripts.json && node lib-scripts/functions/scripts/apply-auth-templates.js",
+    "apply-auth-mfa": "tsc -p tsconfig.scripts.json && node lib-scripts/functions/scripts/apply-auth-mfa.js",
+    "facilitator-mfa": "tsc -p tsconfig.scripts.json && node lib-scripts/functions/scripts/facilitator-mfa.js",
     "recalculate-zones": "tsc -p tsconfig.scripts.json && node lib-scripts/functions/scripts/recalculate-zones.js",
     "redact-exact-history": "tsc -p tsconfig.scripts.json && node lib-scripts/functions/scripts/redact-exact-history.js",
     "seed-demo": "tsc -p tsconfig.scripts.json && node lib-scripts/functions/scripts/seed-demo.js"

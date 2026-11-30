@@ -31,18 +31,6 @@ async function invite(email = 'ana@ejemplo.org'): Promise<string> {
   return link.replace('/registro/', '');
 }
 
-/** Invitación como las guardaba la versión anterior a RF-8 (016) · 8.1: el token en claro y sin `tokenHash`. */
-async function seedLegacyInvitation(email: string, token: string): Promise<void> {
-  await ctx.db.doc(invitationPath(email)).set({
-    email,
-    token,
-    status: 'pending',
-    issuedAt: ctx.now(),
-    expiresAt: new Date(ctx.now().getTime() + 30 * DAY),
-    createdBy: facilitator,
-  });
-}
-
 const form = (token: string, extra: Record<string, unknown> = {}) => ({
   token,
   password: 'una-clave-larga',
@@ -127,20 +115,28 @@ describe('register · token con hash (016)', () => {
     expect(await status()).toBe('pending');
   });
 
-  it('RF-8 (016) · 8.1: una invitación heredada, con el token en claro, sigue sirviendo para registrarse', async () => {
-    await seedLegacyInvitation('ana@ejemplo.org', 'token-heredado-en-claro-0123456789');
-    const { uid } = (await handleRegister(ctx, form('token-heredado-en-claro-0123456789'), null)) as { uid: string };
-    expect((await ctx.db.doc(`accounts/${uid}`).get()).get('email')).toBe('ana@ejemplo.org');
-    expect((await ctx.auth.getUser(uid)).email).toBe('ana@ejemplo.org');
-    expect(await status()).toBe('accepted');
+  it('Sin spec (análisis de seguridad del 29-11-2026): una invitación con el token en claro y sin tokenHash ya no sirve para registrarse', async () => {
+    await ctx.db.doc(invitationPath('ana@ejemplo.org')).set({
+      email: 'ana@ejemplo.org',
+      token: 'token-heredado-en-claro-0123456789',
+      status: 'pending',
+      issuedAt: ctx.now(),
+      expiresAt: new Date(ctx.now().getTime() + 30 * DAY),
+      createdBy: facilitator,
+    });
+    const before = await authUserCount();
+    expect(await codeOf(handleRegister(ctx, form('token-heredado-en-claro-0123456789'), null))).toBe('invitation-not-found');
+    expect(await status()).toBe('pending');
+    expect(await authUserCount()).toBe(before);
   });
 
-  it('RF-8 (016) · 8.1: una renovación de una invitación heredada invalida el token en claro anterior', async () => {
-    await seedLegacyInvitation('ana@ejemplo.org', 'token-heredado-en-claro-0123456789');
-    const fresh = await invite();
-    expect(await codeOf(handleRegister(ctx, form('token-heredado-en-claro-0123456789'), null))).toBe('invitation-not-found');
-    await handleRegister(ctx, form(fresh), null);
-    expect(await status()).toBe('accepted');
+  it('Sin spec (decisión del 29-11-2026): al aceptar la invitación se fija purgeAt a 30 días después y se conserva el estado', async () => {
+    const token = await invite();
+    ctx.setNow(new Date('2026-09-05T10:00:00Z'));
+    await handleRegister(ctx, form(token), null);
+    const doc = (await ctx.db.doc(invitationPath('ana@ejemplo.org')).get()).data() as Record<string, unknown> & { purgeAt: { toDate(): Date } };
+    expect(doc['status']).toBe('accepted');
+    expect(doc.purgeAt.toDate().toISOString()).toBe('2026-10-05T10:00:00.000Z');
   });
 });
 

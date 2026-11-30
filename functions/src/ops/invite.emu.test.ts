@@ -40,6 +40,13 @@ describe('invite · crear', () => {
     expect(doc.tokenHash).toBe(hashToken(token));
   });
 
+  it('Sin spec (decisión del 29-11-2026): purgeAt es expiresAt más 30 días, y expiresAt no cambia', async () => {
+    await handleInvite(ctx, { email: 'nueva@ejemplo.org' }, facilitator);
+    const doc = (await ctx.db.doc(`invitations/${keyOf('nueva@ejemplo.org')}`).get()).data() as { expiresAt: { toDate(): Date }; purgeAt: { toDate(): Date } };
+    expect(doc.expiresAt.toDate().toISOString()).toBe('2026-10-01T15:00:00.000Z');
+    expect(doc.purgeAt.toDate().toISOString()).toBe('2026-10-31T15:00:00.000Z');
+  });
+
   it('RF-8 (016) · 8.1: la invitación nueva guarda tokenHash y no guarda el token en ningún campo', async () => {
     const { link } = (await handleInvite(ctx, { email: 'nueva@ejemplo.org' }, facilitator)) as { link: string };
     const token = link.replace('/registro/', '');
@@ -102,7 +109,7 @@ describe('invite · renovar', () => {
     expect((await ctx.db.collection('invitations').where('tokenHash', '==', hashToken(old)).get()).empty).toBe(true);
   });
 
-  it('RF-8 (016) · 8.1: renovar una invitación heredada con token en claro borra ese token', async () => {
+  it('Sin spec (análisis de seguridad del 29-11-2026): renovar una invitación que traía el token en claro borra ese token', async () => {
     const path = `invitations/${keyOf('ana@ejemplo.org')}`;
     await ctx.db.doc(path).set({
       email: 'ana@ejemplo.org',

@@ -230,3 +230,47 @@ describe('LocationPicker con zonas (RF-12 (024))', () => {
     expect(screen.getByLabelText('Latitud')).toBeTruthy();
   });
 });
+
+// Sin spec (análisis de seguridad del 29-11-2026), A6: aviso de «Exacta» en un Ápice público.
+describe('LocationPicker · aviso de ubicación exacta en un Ápice público', () => {
+  const notice = 'Este Ápice es público: cualquier visitante verá el punto exacto.';
+  const exactStored = { lat: -33.455, lng: -70.665, precision: 'exact' } as const;
+
+  it('con precisión exacta y Ápice público, muestra el aviso como estado anunciable y bloque', () => {
+    const { container } = render(<Harness stored={exactStored} visibility="public" />);
+    const aviso = screen.getByText(notice);
+    expect(aviso.getAttribute('role')).toBe('status');
+    expect(aviso.classList.contains('block')).toBe(true);
+    expectBlocks(container);
+  });
+
+  it('con Ápice público y precisión aproximada no avisa; al elegir «Exacta» aparece y al volver a «Aproximada» se va', async () => {
+    render(<Harness stored={stored} visibility="public" />);
+    expect(screen.queryByText(notice)).toBeNull();
+    await userEvent.click(screen.getByRole('radio', { name: /Exacta/ }));
+    expect(screen.getByText(notice)).toBeTruthy();
+    await userEvent.click(screen.getByRole('radio', { name: /Aproximada/ }));
+    expect(screen.queryByText(notice)).toBeNull();
+  });
+
+  it('con un punto nuevo exacto en un Ápice público avisa', () => {
+    render(<Harness initial={{ mode: 'set', lat: '-33.4512', lng: '-70.6634', precision: 'exact' }} visibility="public" />);
+    expect(screen.getByText(notice)).toBeTruthy();
+  });
+
+  it('con Ápice privado o sin visibilidad (Ápice nuevo) no avisa, aunque sea exacta', () => {
+    const first = render(<Harness stored={exactStored} visibility="private" />);
+    expect(screen.queryByText(notice)).toBeNull();
+    first.unmount();
+    render(<Harness stored={exactStored} />);
+    expect(screen.queryByText(notice)).toBeNull();
+  });
+
+  it('si se quita la ubicación o no hay ninguna, no avisa', () => {
+    const first = render(<Harness stored={exactStored} visibility="public" initial={{ mode: 'remove' }} />);
+    expect(screen.queryByText(notice)).toBeNull();
+    first.unmount();
+    render(<Harness visibility="public" />);
+    expect(screen.queryByText(notice)).toBeNull();
+  });
+});

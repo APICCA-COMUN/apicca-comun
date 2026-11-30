@@ -115,3 +115,26 @@ describe('ContentForm con las zonas de los ápices visibles (RF-12 (024))', () =
     expect(fetchPage).not.toHaveBeenCalled();
   });
 });
+
+// Sin spec (análisis de seguridad del 29-11-2026), A6: la visibilidad del Ápice llega hasta el selector.
+describe('ContentForm · aviso de ubicación exacta en un Ápice público', () => {
+  const notice = 'Este Ápice es público: cualquier visitante verá el punto exacto.';
+  const exactStored = { lat: 4.6, lng: -74.08, precision: 'exact' } as const;
+
+  it('pasa `visibility` al selector: con «Exacta» y público avisa', () => {
+    renderForm({ location: { stored: exactStored, map: null, visibility: 'public' } });
+    expect(screen.getByText(notice).getAttribute('role')).toBe('status');
+  });
+
+  it('con Ápice privado, o sin `visibility` (nuevo), no avisa', () => {
+    const first = render(
+      <DraftsContext.Provider value={createDrafts()}>
+        <ContentForm initial={filled} draftKey="a" submitLabel="Guardar" onSubmit={vi.fn()} location={{ stored: exactStored, map: null, visibility: 'private' }} />
+      </DraftsContext.Provider>,
+    );
+    expect(screen.queryByText(notice)).toBeNull();
+    first.unmount();
+    renderForm({ location: { stored: exactStored, map: null } });
+    expect(screen.queryByText(notice)).toBeNull();
+  });
+});

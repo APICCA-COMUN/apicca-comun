@@ -1,7 +1,7 @@
 // RF-3 (001) · RF-6 (002) · Formulario de entrada: envío, error y forma de bloque.
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AuthServiceContext } from '../data/authService';
 import { authError, fakeAuth } from '../testing/fakeAuth';
 import { expectBlocks } from '../testing/expectBlocks';
@@ -106,5 +106,75 @@ describe('SignInForm · ajuste al diseño (005)', () => {
     expect(icon?.tagName.toLowerCase()).toBe('svg');
     expect(icon?.getAttribute('aria-hidden')).toBe('true');
     expect(alert.textContent).toMatch(/correo o la contraseña/);
+  });
+});
+
+// Sin spec (decisión del 29-11-2026): segundo paso con el código de la aplicación de autenticación.
+describe('SignInForm · segundo factor', () => {
+  function twoSteps(complete = vi.fn(() => Promise.resolve())) {
+    const auth = setup(fakeAuth({ signIn: vi.fn(() => Promise.resolve({ status: 'second-factor' as const, complete })) }));
+    return { auth, complete };
+  }
+
+  it('RF-3 (001): tras la contraseña pide el código en el mismo formulario, con el foco en el campo nuevo', async () => {
+    const { complete } = twoSteps();
+    await fillAndSend();
+    const field = (await screen.findByLabelText('Código de tu aplicación de autenticación')) as HTMLInputElement;
+    expect(document.activeElement).toBe(field);
+    expect(field.getAttribute('inputmode')).toBe('numeric');
+    expect(field.getAttribute('autocomplete')).toBe('one-time-code');
+    expect(field.getAttribute('pattern')).toBe('[0-9]{6}');
+    expect(field.required).toBe(true);
+    expect(screen.queryByLabelText('Contraseña')).toBeNull();
+    expect(field.closest('form')?.classList.contains('sign-in-form')).toBe(true);
+
+    await userEvent.setup().type(field, '123 456');
+    expect(field.value).toBe('123456');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Entrar' }));
+    expect(complete).toHaveBeenCalledWith('123456');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('RF-3 (001): un código inválido se informa y deja seguir en el segundo paso', async () => {
+    twoSteps(vi.fn(() => Promise.reject(authError('auth/invalid-verification-code'))));
+    await fillAndSend();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Código de tu aplicación de autenticación'), '000000');
+    await user.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'El código no coincide. Escribe el que muestra ahora tu aplicación de autenticación.',
+    );
+    expect(screen.getByLabelText('Código de tu aplicación de autenticación')).toBeTruthy();
+  });
+
+  it('RF-3 (001): «Volver» empieza de nuevo: conserva el correo, borra la contraseña y pone el foco en ella', async () => {
+    const { auth } = twoSteps();
+    await fillAndSend();
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Volver' }));
+    expect(screen.queryByLabelText('Código de tu aplicación de autenticación')).toBeNull();
+    expect((screen.getByLabelText('Correo') as HTMLInputElement).value.trim()).toBe('ana@ejemplo.org');
+    const password = screen.getByLabelText('Contraseña') as HTMLInputElement;
+    expect(password.value).toBe('');
+    expect(document.activeElement).toBe(password);
+    expect(auth.signIn).toHaveBeenCalledTimes(1);
+  });
+
+  it('RF-3 (001): si la espera del código venció, vuelve a la contraseña con el aviso', async () => {
+    twoSteps(vi.fn(() => Promise.reject(authError('auth/invalid-multi-factor-session'))));
+    await fillAndSend();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Código de tu aplicación de autenticación'), '123456');
+    await user.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Empieza de nuevo/);
+    expect(screen.getByLabelText('Contraseña')).toBeTruthy();
+  });
+
+  it('RF-6 (002) · 6.3: en el segundo paso «Entrar» sigue siendo la acción principal y «Volver» es secundaria', async () => {
+    twoSteps();
+    await fillAndSend();
+    await screen.findByLabelText('Código de tu aplicación de autenticación');
+    expect(screen.getByRole('button', { name: 'Entrar' }).className).toBe('block action-primary');
+    expect(screen.getByRole('button', { name: 'Volver' }).className).toBe('block action-secondary');
+    expectBlocks(document.body);
   });
 });

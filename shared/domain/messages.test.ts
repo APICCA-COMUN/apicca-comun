@@ -28,6 +28,21 @@ describe('shared/domain/messages', () => {
     }
   });
 
+  // Sin spec (análisis de seguridad del 29-11-2026), A5.
+  it('RF-4 (001): el tope diario de solicitudes tiene su propio código y su texto no culpa a la persona', () => {
+    expect(isErrorCode('enrollment-closed-today')).toBe(true);
+    expect(messageFor('enrollment-closed-today')).toBe('Hoy llegaron muchas solicitudes. Vuelve a intentarlo mañana.');
+    expect(messageFor('enrollment-closed-today')).not.toBe(messageFor('rate-limited'));
+    expect(messageFor('enrollment-closed-today')).not.toMatch(/demasiados intentos/i);
+  });
+
+  // Sin spec (decisión del 29-11-2026): segundo factor TOTP de Facilitación.
+  it('RF-3 (001): la falta del segundo factor tiene su propio código y su texto dice cómo entrar', () => {
+    expect(isErrorCode('second-factor-required')).toBe(true);
+    expect(messageFor('second-factor-required')).toBe('Para usar Facilitación, entra con el código de tu aplicación de autenticación.');
+    expect(messageFor('second-factor-required')).not.toBe(messageFor('forbidden'));
+  });
+
   it('RNF-1 (001): isErrorCode distingue los códigos conocidos', () => {
     expect(isErrorCode(ERROR_CODES[0])).toBe(true);
     expect(isErrorCode('no-existe')).toBe(false);

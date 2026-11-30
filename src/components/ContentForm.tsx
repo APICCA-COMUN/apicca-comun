@@ -7,7 +7,7 @@
 // RF-11 (001), RNF-10 (001): con `baseVersion`, el borrador recuerda sobre qué versión se empezó, para que la edición
 // no lo restaure en silencio sobre una versión más nueva.
 import { useState, type ComponentType, type FormEvent } from 'react';
-import { APICE_STAGE_LABEL, APICE_STATUSES, INITIAL_APICE_STATUS, validateContent, type ApiceStatus, type Axis, type ContentField, type ContentIssue } from '../../shared/domain/apice';
+import { APICE_STAGE_LABEL, APICE_STATUSES, INITIAL_APICE_STATUS, validateContent, type ApiceStatus, type Axis, type ContentField, type ContentIssue, type Visibility } from '../../shared/domain/apice';
 import { AXES } from '../../shared/domain/apice';
 import { LIMITS } from '../../shared/domain/limits';
 import type { Location, Point } from '../../shared/domain/location';
@@ -42,6 +42,8 @@ export interface LocationOptions {
   map?: ComponentType<PointMapProps> | null | undefined;
   /** Si puede fijar un punto o volver exacta la ubicación (RF-1 (016)); por omisión, sí. */
   mayRaise?: boolean | undefined;
+  /** Sin spec (análisis de seguridad del 29-11-2026), A6: visibilidad del Ápice que se edita; con «Exacta» y público, el selector avisa. */
+  visibility?: Visibility | undefined;
   /** Fuente de la lista de ápices de la que salen las zonas con las que abre el mapa (RF-12 (024) · 12.1); por omisión, la real. */
   zonesSource?: ListSource | undefined;
 }
@@ -227,6 +229,7 @@ export function ContentForm({ initial, draftKey, submitLabel, onSubmit, showStat
           exact={location.exact}
           map={location.map}
           mayRaise={location.mayRaise}
+          visibility={location.visibility}
           zones={zones}
           value={locationDraft}
           onChange={updateLocation}

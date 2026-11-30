@@ -16,8 +16,9 @@ export interface EnrollmentDoc {
   status: EnrollmentStatus;
   createdAt: TimestampLike;
   /**
-   * Instante de caducidad de una pendiente (RF-8 (016) · 8.3). Las solicitudes anteriores a la 016 no lo
-   * tienen y no caducan; al resolverse se borra para que el TTL de Firestore no elimine una solicitud resuelta.
+   * Instante de caducidad (RF-8 (016) · 8.3): en una pendiente, cuándo caduca sin resolverse; al resolverse (Sin spec, decisión
+   * del 29-11-2026) pasa a la fecha de resolución más `PERSONAL_DATA_RETENTION_DAYS`, y la TTL de Firestore borra la solicitud
+   * entonces. Solo cuenta como caducidad de una pendiente (`isEnrollmentExpired`); las anteriores a la 016 no lo tienen.
    */
   expiresAt?: TimestampLike;
 }

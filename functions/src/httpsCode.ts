@@ -11,8 +11,10 @@ export function httpsCodeFor(code: ErrorCode): FunctionsErrorCode {
     case 'account-suspended':
     case 'cannot-suspend-facilitator':
     case 'cannot-suspend-self':
+    case 'second-factor-required': // Sin spec (decisión del 29-11-2026): Facilitación sin sesión TOTP
       return 'permission-denied';
     case 'rate-limited':
+    case 'enrollment-closed-today': // Sin spec (análisis de seguridad del 29-11-2026), A5
       return 'resource-exhausted';
     case 'unknown-op':
       return 'not-found';

@@ -8,9 +8,10 @@
 // RF-5 (021) · 5.2, D-T14 (021): la zona la calcula el servidor; la vista previa de una aproximada no adelanta su centro.
 // RF-12 (024) · 12.1, D-T16 (024): `zones` llega al mapa para que abra sobre los ápices que la persona ve.
 import { Component, lazy, Suspense, useId, useState, type ComponentType, type ReactNode } from 'react';
+import type { Visibility } from '../../shared/domain/apice';
 import { DEFAULT_PRECISION, validateCoordinates, type Location, type Point, type Precision } from '../../shared/domain/location';
 import { KEEP_LOCATION, resolveLocationDraft, typeCoordinates, type LocationDraft } from './locationDraft';
-import { describeLocation, formatDegrees, ZONE_SIZE_TEXT } from './locationText';
+import { describeLocation, formatDegrees, PUBLIC_EXACT_NOTICE, ZONE_SIZE_TEXT } from './locationText';
 
 /** Lo que el selector le pide a un mapa: pintar el punto actual y avisar dónde se hizo clic. */
 export interface PointMapProps {
@@ -40,6 +41,8 @@ interface LocationPickerProps {
   mayRaise?: boolean | undefined;
   /** Centros de zona de los ápices visibles, para que el mapa abra sobre ellos (RF-12 (024) · 12.1). */
   zones?: readonly Point[] | undefined;
+  /** Sin spec (análisis de seguridad del 29-11-2026), A6: visibilidad del Ápice; solo la edición la pasa (todo Ápice nuevo nace privado). */
+  visibility?: Visibility | undefined;
 }
 
 class MapBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -64,7 +67,7 @@ const PRECISION_OPTIONS: { value: Precision; label: string }[] = [
   { value: 'exact', label: 'Exacta (el punto marcado)' },
 ];
 
-export function LocationPicker({ stored, exact, value, onChange, error, map = LazyPointMap, mayRaise = true, zones }: LocationPickerProps) {
+export function LocationPicker({ stored, exact, value, onChange, error, map = LazyPointMap, mayRaise = true, zones, visibility }: LocationPickerProps) {
   const id = useId();
   const [mapOpen, setMapOpen] = useState(false);
 
@@ -75,6 +78,9 @@ export function LocationPicker({ stored, exact, value, onChange, error, map = La
   const blocksOption = (option: Precision): boolean => !mayRaise && option === 'exact' && stored?.precision !== 'exact';
   const precision: Precision | undefined =
     value.mode === 'set' || value.mode === 'precision' ? value.precision : stored?.precision;
+
+  // Sin spec (análisis de seguridad del 29-11-2026), A6: si el punto exacto queda en un Ápice público, cualquier visitante lo ve.
+  const warnsPublicExact = hasLocation && visibility === 'public' && precision === 'exact';
 
   const typed = value.mode === 'set' ? resolveLocationDraft(value) : null;
   const typedPoint = typed?.ok && typed.value.mode === 'set' ? { lat: typed.value.lat, lng: typed.value.lng } : null;
@@ -118,6 +124,7 @@ export function LocationPicker({ stored, exact, value, onChange, error, map = La
         <p>{`Punto exacto: ${formatDegrees(exact.lat)}, ${formatDegrees(exact.lng)} (solo la autoría y la facilitación lo ven)`}</p>
       )}
 
+      {warnsPublicExact && <p role="status" className="block">{PUBLIC_EXACT_NOTICE}</p>}
       {!mayRaise && <p className="block">Solo la autoría y la facilitación pueden fijar la ubicación, volverla exacta o quitarla.</p>}
       <div className="content-form__field">
         <label htmlFor={`${id}-lat`}>Latitud</label>

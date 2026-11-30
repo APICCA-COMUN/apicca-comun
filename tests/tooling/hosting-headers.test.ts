@@ -83,6 +83,17 @@ describe('hosting-headers · Firebase Hosting', () => {
     }
   });
 
+  // Sin spec (análisis de seguridad del 29-11-2026): un archivo que falta en /assets/ da 404 y no index.html con caché de un año.
+  it('RF-5 (017): solo las rutas sin punto se reescriben a index.html', () => {
+    const rewrites = config.hosting.rewrites as Array<{ source?: string; regex?: string; destination: string }>;
+    const toIndex = (path: string): boolean =>
+      rewrites.some((r) => r.destination === '/index.html' && (r.regex !== undefined ? new RegExp(r.regex).test(path) : r.source === '**'));
+    for (const path of ['/', '/foro', '/foro/abc123', '/documentacion/01-que-es', '/registro/Ab_c-12', '/ruta-que-no-existe']) {
+      expect(toIndex(path), path).toBe(true);
+    }
+    for (const path of ['/assets/index-C65DHrFX.js', '/assets/falta.css', '/brand/manglerojo.svg']) expect(toIndex(path), path).toBe(false);
+  });
+
   it('RF-5 (017): /assets/** conserva immutable y no recibe no-cache', () => {
     expect(cacheOf('/assets/index-C65DHrFX.js')).toEqual(['public, max-age=31536000, immutable']);
     expect(cacheOf('/brand/manglerojo.svg')).toEqual(['public, max-age=86400']);

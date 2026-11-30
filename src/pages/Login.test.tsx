@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { messageFor } from '../../shared/domain/messages';
 import { App } from '../App';
 import { SessionProvider, type SessionState } from '../app/session';
@@ -172,5 +172,34 @@ describe('/entrar · regreso tras entrar (004)', () => {
     renderLogin();
     await screen.findByRole('heading', { level: 1, name: 'Entrar' });
     expect(document.title).toBe('Entrar · APICCA COMÚN');
+  });
+});
+
+// Sin spec (decisión del 29-11-2026): segundo factor TOTP al entrar desde /entrar.
+describe('/entrar · segundo factor', () => {
+  it('RF-3 (001): con segundo factor pide el código en la misma página y termina de entrar con él', async () => {
+    const complete = vi.fn(() => Promise.resolve());
+    const auth = renderLogin(fakeAuth({ signIn: vi.fn(() => Promise.resolve({ status: 'second-factor' as const, complete })) }));
+    await fill('fabi@ejemplo.org', 'una-clave-larga');
+    expect(auth.signIn).toHaveBeenCalledWith('fabi@ejemplo.org', 'una-clave-larga');
+    const field = await screen.findByLabelText('Código de tu aplicación de autenticación');
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Entrar']);
+    const user = userEvent.setup();
+    await user.type(field, '123456');
+    await user.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect(complete).toHaveBeenCalledWith('123456');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('RF-3 (001): con el código vencido lo dice y ofrece «Volver»', async () => {
+    const complete = vi.fn(() => Promise.reject(authError('auth/code-expired')));
+    renderLogin(fakeAuth({ signIn: vi.fn(() => Promise.resolve({ status: 'second-factor' as const, complete })) }));
+    await fill('fabi@ejemplo.org', 'una-clave-larga');
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Código de tu aplicación de autenticación'), '123456');
+    await user.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Se acabó el tiempo para usar este código. Empieza de nuevo.');
+    // El paso del código ya no sirve: vuelve a pedir la contraseña.
+    expect(screen.getByLabelText('Contraseña')).toBeTruthy();
   });
 });

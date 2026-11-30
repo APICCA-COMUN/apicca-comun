@@ -9,16 +9,11 @@ export function hashToken(token: string): string {
 }
 
 /**
- * Busca la invitación de un token por `tokenHash`; si no está, por el campo `token` en claro que guardaban
- * las invitaciones anteriores a RF-8 (016) · 1. Devuelve `null` si ninguna coincide.
- *
- * TODO: la segunda búsqueda se puede retirar cuando hayan caducado todas las invitaciones anteriores,
- * 30 días después del despliegue de este cambio.
+ * Busca la invitación de un token por `tokenHash`. Devuelve `null` si ninguna coincide. La búsqueda por el `token` en claro de las
+ * invitaciones anteriores a RF-8 (016) · 1 se retiró (Sin spec, análisis de seguridad del 29-11-2026): ninguna invitación guarda
+ * el token en claro.
  */
 export async function findInvitationByToken(ctx: Ctx, token: string): Promise<QueryDocumentSnapshot | null> {
-  const invitations = ctx.db.collection('invitations');
-  const [byHash] = (await invitations.where('tokenHash', '==', hashToken(token)).limit(1).get()).docs;
-  if (byHash !== undefined) return byHash;
-  const [legacy] = (await invitations.where('token', '==', token).limit(1).get()).docs;
-  return legacy ?? null;
+  const [byHash] = (await ctx.db.collection('invitations').where('tokenHash', '==', hashToken(token)).limit(1).get()).docs;
+  return byHash ?? null;
 }

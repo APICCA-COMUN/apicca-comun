@@ -27,14 +27,18 @@ const ana: SessionState = { status: 'person', uid: 'u-ana', role: 'member', user
 const beto: SessionState = { status: 'person', uid: 'u-beto', role: 'member', username: 'beto' };
 const fabi: SessionState = { status: 'person', uid: 'fab', role: 'facilitator', username: 'fabi' };
 
-function setup(session: SessionState, handlers: Parameters<typeof fakeClient>[0] = { editApice: () => ({ ok: true, version: 3 }) }) {
+function setup(
+  session: SessionState,
+  handlers: Parameters<typeof fakeClient>[0] = { editApice: () => ({ ok: true, version: 3 }) },
+  first: ApiceDoc = apice(),
+) {
   const { client, calls } = fakeClient(handlers);
   const asked: Array<{ id: string; version: number }> = [];
   let emit: (doc: ApiceDoc) => void = () => {};
   const source: ApiceSource = {
     onApice(_id, callback) {
       emit = callback;
-      callback(apice());
+      callback(first);
       return () => {};
     },
     async readExact(id, version) {
@@ -155,5 +159,38 @@ describe('ApiceEdit · ubicación', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Descartar/ }));
     expect(await screen.findByText('Sin ubicación')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Quitar ubicación' })).toBeNull();
+  });
+});
+
+// Sin spec (análisis de seguridad del 29-11-2026), A6: la edición pasa la visibilidad vigente al selector.
+describe('ApiceEdit · aviso de ubicación exacta en un Ápice público', () => {
+  const notice = 'Este Ápice es público: cualquier visitante verá el punto exacto.';
+  const exactDoc = (extra: Partial<ApiceDoc> = {}) => apice({ location: { lat: 1.0012, lng: 2.0034, precision: 'exact' }, ...extra });
+
+  it('un Ápice público con ubicación exacta avisa quién verá el punto', async () => {
+    setup(ana, undefined, exactDoc({ visibility: 'public' }));
+    expect((await screen.findByText(notice)).getAttribute('role')).toBe('status');
+  });
+
+  it('un Ápice privado con ubicación exacta no avisa', async () => {
+    setup(ana, undefined, exactDoc());
+    await screen.findByText(/Punto exacto: 1.0012, 2.0034/);
+    expect(screen.queryByText(notice)).toBeNull();
+  });
+
+  it('un Ápice público con ubicación aproximada avisa solo al elegir «Exacta»', async () => {
+    setup(ana, undefined, apice({ visibility: 'public' }));
+    await screen.findByText(/Punto exacto: 1.0012, 2.0034/);
+    expect(screen.queryByText(notice)).toBeNull();
+    await userEvent.click(screen.getByRole('radio', { name: /Exacta/ }));
+    expect(screen.getByText(notice)).toBeTruthy();
+  });
+
+  it('si el Ápice pasa a público mientras se edita, el aviso aparece', async () => {
+    const { push } = setup(ana, undefined, exactDoc());
+    await screen.findByText(/Punto exacto: 1.0012, 2.0034/);
+    expect(screen.queryByText(notice)).toBeNull();
+    push(exactDoc({ visibility: 'public' }));
+    expect(await screen.findByText(notice)).toBeTruthy();
   });
 });

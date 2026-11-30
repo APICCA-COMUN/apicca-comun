@@ -12,7 +12,10 @@ import {
   missingIndexes,
   requiredIndexes,
   serializeIndexes,
+  groupFieldOverrides,
   TTL_COLLECTIONS,
+  TTL_FIELDS,
+  ttlOverrides,
   type IndexDef,
   type IndexField,
   type IndexFile,
@@ -74,11 +77,29 @@ describe('índices del descubrimiento', () => {
     expect(indexForShape(listQueryShape({ audience: 'member', filters: NO_FILTERS }))).not.toEqual(one);
   });
 
-  it('RF-19 (001): el archivo declara la política TTL sobre expiresAt de propuestas, límites y días de generación', () => {
-    expect([...TTL_COLLECTIONS].sort()).toEqual(['enrollmentRequests', 'generationDays', 'proposals', 'rateLimits', 'uploadReservations']);
-    expect(committed.fieldOverrides).toEqual(
-      TTL_COLLECTIONS.map((collectionGroup) => ({ collectionGroup, fieldPath: 'expiresAt', ttl: true, indexes: [] })),
-    );
+  it('RF-19 (001): el archivo declara la política TTL de límites, solicitudes, reservas e invitaciones', () => {
+    expect([...TTL_COLLECTIONS].sort()).toEqual(['enrollmentRequests', 'invitations', 'rateLimits', 'uploadReservations']);
+    expect(committed.fieldOverrides).toEqual([
+      ...TTL_COLLECTIONS.map((collectionGroup) => ({ collectionGroup, fieldPath: TTL_FIELDS[collectionGroup] ?? 'expiresAt', ttl: true, indexes: [] })),
+      ...groupFieldOverrides(),
+    ]);
+  });
+
+  it('Sin spec (decisión del 29-11-2026): las invitaciones caducan por purgeAt (su expiresAt es la fecha de vencimiento), el resto por expiresAt', () => {
+    const ttl = ttlOverrides();
+    expect(ttl.find((o) => o.collectionGroup === 'invitations')).toEqual({ collectionGroup: 'invitations', fieldPath: 'purgeAt', ttl: true, indexes: [] });
+    expect(ttl.filter((o) => o.collectionGroup !== 'invitations').every((o) => o.fieldPath === 'expiresAt')).toBe(true);
+    expect(committed.fieldOverrides.some((o) => o.collectionGroup === 'invitations' && o.fieldPath === 'expiresAt')).toBe(false);
+  });
+
+  it('Sin spec (análisis de seguridad del 29-11-2026): el archivo habilita la consulta de grupo de participants por uid, y conserva los índices por omisión', () => {
+    const found = committed.fieldOverrides.filter((o) => o.collectionGroup === 'participants' && o.fieldPath === 'uid');
+    expect(found).toHaveLength(1);
+    expect(found[0]!.ttl).toBeUndefined();
+    expect(found[0]!.indexes).toContainEqual({ order: 'ASCENDING', queryScope: 'COLLECTION_GROUP' });
+    for (const scope of [{ order: 'ASCENDING' }, { order: 'DESCENDING' }, { arrayConfig: 'CONTAINS' }]) {
+      expect(found[0]!.indexes).toContainEqual({ ...scope, queryScope: 'COLLECTION' });
+    }
   });
 
   it('RF-8 (016) · 8.3: el archivo declara el TTL de las solicitudes de inscripción y de las reservas de subida (D-T12 (016), D-T9 (016))', () => {

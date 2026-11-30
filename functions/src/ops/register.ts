@@ -2,6 +2,7 @@
 // crear la cuenta en una transacción, y compensar borrando el usuario de Auth si la transacción falla.
 import { validateName, validatePassword, validateUsername, type AccountDoc } from '../../../shared/domain/accounts';
 import { emailKey, invitationState, type InvitationDoc } from '../../../shared/domain/invitations';
+import { personalDataPurgeAt } from '../../../shared/domain/retention';
 import type { TimestampLike } from '../../../shared/domain/order';
 import type { Validation } from '../../../shared/domain/result';
 import type { Ctx } from '../context';
@@ -12,8 +13,6 @@ import { consumeRegisterSlot } from '../rateLimit';
 interface StoredInvitation {
   email: string;
   tokenHash?: string;
-  /** Solo las invitaciones anteriores a RF-8 (016) · 8.1 lo conservan. */
-  token?: string;
   status: InvitationDoc['status'];
   issuedAt: { toDate(): Date };
   expiresAt: { toDate(): Date };
@@ -100,7 +99,7 @@ export async function handleRegister(ctx: Ctx, payload: Record<string, unknown>,
       const current = await tx.get(invitationRef);
       const data = current.data() as StoredInvitation | undefined;
       // Renovada o anulada mientras se registraba: el token ya no es el que se usó (RF-2 (001)).
-      if (data === undefined || !(data.tokenHash === hashToken(token) || data.token === token)) {
+      if (data === undefined || data.tokenHash !== hashToken(token)) {
         if (data !== undefined && data.status === 'cancelled') throw new ApiError('invitation-cancelled');
         throw new ApiError('invitation-not-found');
       }
@@ -111,7 +110,8 @@ export async function handleRegister(ctx: Ctx, payload: Record<string, unknown>,
       const account: AccountDoc = { email, name, username, role: 'member', status: 'active' };
       tx.set(usernameRef, { uid });
       tx.set(ctx.db.doc(`accounts/${uid}`), account);
-      tx.update(invitationRef, { status: 'accepted', acceptedBy: uid, acceptedAt: ctx.now() });
+      // Sin spec (decisión del 29-11-2026): el correo se borra 30 días después de aceptarse (TTL sobre `purgeAt`).
+      tx.update(invitationRef, { status: 'accepted', acceptedBy: uid, acceptedAt: ctx.now(), purgeAt: personalDataPurgeAt(ctx.now()) });
     });
   } catch (error) {
     await ctx.auth.deleteUser(uid).catch(() => undefined);

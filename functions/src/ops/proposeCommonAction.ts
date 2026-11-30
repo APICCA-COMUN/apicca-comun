@@ -2,20 +2,22 @@
 // autoría, su fecha, su versión 1 y la autora como primera participante.
 import { Timestamp } from 'firebase-admin/firestore';
 import { COMMON_ACTION_LIMITS } from '../../../shared/domain/commonActions';
-import { requireActor } from '../access';
+import { requireActor, requireActorInTx } from '../access';
 import type { Ctx } from '../context';
 import { ApiError } from '../errors';
 import { takeDailySlot } from '../rateLimit';
 import { checkVisibleApices, readActionDescription, readActionTitle, readApiceIds, readOptionalAxis, versionOf } from './commonActionInput';
 
 export async function handleProposeCommonAction(ctx: Ctx, payload: Record<string, unknown>, uid: string | null): Promise<{ id: string }> {
-  const actor = await requireActor(ctx, uid);
+  await requireActor(ctx, uid); // rechazo rápido; la decisión final se toma con la cuenta releída en la transacción
   const title = readActionTitle(payload['title']);
   const description = readActionDescription(payload['description']);
   const axis = readOptionalAxis(payload['axis']);
   const apiceIds = readApiceIds(payload['apiceIds']);
   const ref = ctx.db.collection('commonActions').doc();
   await ctx.db.runTransaction(async (tx) => {
+    // Sin spec (análisis de seguridad del 29-11-2026): la cuenta se relee en la transacción, antes de toda escritura.
+    const actor = await requireActorInTx(ctx, tx, uid);
     // Lecturas primero: los ápices, el tope de abiertas (D-4 (010)) y el cupo diario.
     await checkVisibleApices(ctx, tx, actor, apiceIds);
     const open = await tx.get(
