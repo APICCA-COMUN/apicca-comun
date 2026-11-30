@@ -1,0 +1,9 @@
+# APICCA COMÚN · https://apicca.com
+# Todo el sitio se puede rastrear, salvo los enlaces que llevan una clave (invitación y restablecer contraseña).
+# Las páginas que no deben salir en buscadores lo dicen ellas mismas con <meta name="robots" content="noindex">.
+User-agent: *
+Disallow: /registro/
+Disallow: /accion?
+Disallow: /accion$
+
+Sitemap: https://apicca.com/sitemap.xml

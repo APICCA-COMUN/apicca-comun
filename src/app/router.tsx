@@ -64,6 +64,17 @@ export function isMapPage(page: PageId): boolean {
   return MAP_PAGES.has(page);
 }
 
+/**
+ * Páginas que no deben salir en buscadores (Sin spec, revisión de SEO del 30-11-2026): las que dependen de una sesión o de
+ * un enlace con clave, los formularios de edición, los historiales de versiones y la página no encontrada. Las demás se
+ * dejan indexar. `usePageTitle` lo aplica con `<meta name="robots">`.
+ */
+const NO_INDEX_PAGES: ReadonlySet<PageId> = new Set<PageId>(['notFound', 'login', 'forgot', 'action', 'register', 'registerInfo', 'facilitationInvitations', 'facilitationEnrollments', 'facilitationAccounts', 'apiceHistory', 'apiceNew', 'apiceEdit', 'archived', 'prototyping', 'dashboard', 'constitutionHistory', 'constitutionSection', 'actionNew', 'sketch']);
+
+export function isIndexablePage(page: PageId): boolean {
+  return !NO_INDEX_PAGES.has(page);
+}
+
 export interface MatchedRoute {
   page: PageId;
   /** Parámetros del patrón (`/apices/:id` → `{ id }`); vacío si no hay. */
@@ -259,6 +270,13 @@ const readSearch = () => window.location.search;
  */
 export function useSearch(): string {
   return useSyncExternalStore(subscribe, readSearch, readSearch);
+}
+
+const readPath = () => normalizePath(window.location.pathname);
+
+/** El camino de la dirección, sin barra final; cambia con `navigate` y con `popstate`. No mueve el foco, a diferencia de `useRoute`. */
+export function usePath(): string {
+  return useSyncExternalStore(subscribe, readPath, readPath);
 }
 
 type LinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> & {

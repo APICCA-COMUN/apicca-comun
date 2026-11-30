@@ -2,6 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { SITE_DESCRIPTION, SITE_ORIGIN } from '../../shared/domain/seo';
+import { HOME_TITLE } from '../../src/app/documentTitle';
 
 const html = readFileSync(resolve(import.meta.dirname, '../../index.html'), 'utf8');
 
@@ -37,9 +39,38 @@ function getLinks(rel: string): Array<Record<string, string>> {
 }
 
 describe('index.html · metadatos de vista previa e íconos', () => {
+  // Sin spec (revisión de SEO del 30-11-2026).
+  it('el título y la descripción son los del inicio que usa el sitio (HOME_TITLE y SITE_DESCRIPTION)', () => {
+    expect(/<title>([^<]*)<\/title>/.exec(html)?.[1]).toBe(HOME_TITLE);
+    expect(getMeta('name', 'description')).toBe(SITE_DESCRIPTION);
+    expect(SITE_DESCRIPTION.length).toBeLessThanOrEqual(160);
+  });
+
+  it('la vista previa dice el tipo, el nombre del sitio y el tamaño y el texto alternativo de la imagen', () => {
+    expect(getMeta('property', 'og:type')).toBe('website');
+    expect(getMeta('property', 'og:site_name')).toBe('APICCA COMÚN');
+    expect(getMeta('property', 'og:image:width')).toBe('1200');
+    expect(getMeta('property', 'og:image:height')).toBe('630');
+    expect(getMeta('property', 'og:image:alt')).toBeTruthy();
+  });
+
+  it('index.html no declara dirección canónica ni robots: responde en toda ruta y eso lo pone cada página', () => {
+    expect(getLinks('canonical')).toEqual([]);
+    expect(getMeta('property', 'og:url')).toBeUndefined();
+    expect(getMeta('name', 'robots')).toBeUndefined();
+  });
+
+  it('el bloque de datos del sitio es JSON válido y nombra el sitio en su origen canónico', () => {
+    const block = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '';
+    const data = JSON.parse(block) as Record<string, string>;
+    expect(data['@type']).toBe('WebSite');
+    expect(data['name']).toBe('APICCA COMÚN');
+    expect(data['url']).toBe(`${SITE_ORIGIN}/`);
+  });
+
   it('RF-11 (002) · 11.1: index.html declara metadatos de vista previa con og:image en apicca.com, og:description igual a description y twitter:card', () => {
     const metaDesc = getMeta('name', 'description');
-    expect(metaDesc).toBe('API para Crear y Conectar Acciones Comunes');
+    expect(metaDesc).toBe(SITE_DESCRIPTION);
 
     const ogTitle = getMeta('property', 'og:title');
     expect(ogTitle).toBe('APICCA COMÚN');

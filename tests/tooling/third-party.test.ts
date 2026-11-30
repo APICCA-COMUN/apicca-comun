@@ -107,6 +107,10 @@ export const ALLOWED: Allowed[] = [
   },
   { host: 'manglerojo.org', why: 'enlace del apoyo en el pie (RF-2 (015)); es un enlace, no se pide nada' },
   {
+    host: 'schema.org',
+    why: 'vocabulario (`@context`) del bloque de datos del sitio en index.html (Sin spec, revisión de SEO del 30-11-2026); es un identificador, no se pide',
+  },
+  {
     host: 'www.w3.org',
     why: 'espacios de nombres XML/SVG/MathML (`xmlns`), son identificadores, no direcciones',
   },

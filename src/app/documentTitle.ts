@@ -10,7 +10,11 @@ export interface DocumentTitleParts {
   contentTitle?: string;
 }
 
-/** `contenido · área · APICCA COMÚN`, omitiendo las partes que falten. */
+/** El título del inicio, que también es el de `index.html`: el nombre y lo que significa. */
+export const HOME_TITLE = `${SITE_NAME} · ${SITE_SUBTITLE}`;
+
+/** `contenido · área · APICCA COMÚN`, omitiendo las partes que falten; sin ninguna (el inicio), `HOME_TITLE`. */
 export function buildDocumentTitle({ area, contentTitle }: DocumentTitleParts): string {
-  return [contentTitle, area, SITE_NAME].filter((part): part is string => !!part).join(' · ');
+  const parts = [contentTitle, area].filter((part): part is string => !!part);
+  return parts.length === 0 ? HOME_TITLE : [...parts, SITE_NAME].join(' · ');
 }

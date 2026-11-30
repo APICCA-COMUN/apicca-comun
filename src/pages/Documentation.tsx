@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react';
 import { flattenIndex, neighbours, type DocsIndex } from '../../shared/domain/docs';
 import { parseMarkdown, inlineText, type Block } from '../../shared/domain/docs/markdown';
+import { articleSummary } from '../../shared/domain/seo';
 import indexData from '../../docs/documentacion/indice.json';
 import { Link } from '../app/router';
 import { usePageTitle } from '../app/usePageTitle';
@@ -57,8 +58,19 @@ export function Documentation({ slug, index = indexData as DocsIndex, loadArticl
   // Título del documento (RF-2 (017)): el artículo y «Documentación»; un artículo inexistente, el de la ruta desconocida (RF-7 (017)).
   const wanted = slug ?? flattenIndex(index)[0]?.slug;
   const entry = flattenIndex(index).find((a) => a.slug === wanted);
-  const articleTitle = entry !== undefined && files !== null ? (titleOf(parseMarkdown(files[entry.archivo] ?? '')) ?? entry.slug) : undefined;
-  usePageTitle(entry === undefined ? { contentTitle: NOT_FOUND_TITLE } : { area: 'Documentación', ...(articleTitle === undefined ? {} : { contentTitle: articleTitle }) });
+  // Sin spec (revisión de SEO del 30-11-2026): la descripción es el primer párrafo del artículo y la dirección canónica, la
+  // del artículo (también en `/documentacion`, que abre el primero); un artículo inexistente no sale en buscadores.
+  const summary = entry !== undefined && files !== null ? articleSummary(parseMarkdown(files[entry.archivo] ?? '')) : undefined;
+  usePageTitle(
+    entry === undefined
+      ? { contentTitle: NOT_FOUND_TITLE, noindex: true }
+      : {
+          area: 'Documentación',
+          ...(summary === undefined ? {} : { contentTitle: summary.title ?? entry.slug }),
+          ...(summary?.description ? { description: summary.description } : {}),
+          canonicalPath: `/documentacion/${entry.slug}`,
+        },
+  );
   // El error sube a `LazyBoundary`, que muestra el aviso; «Reintentar» remonta la página y vuelve a cargar.
   if (failure) throw failure;
   if (!files) return <p>Cargando…</p>;

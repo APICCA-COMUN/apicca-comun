@@ -6,7 +6,8 @@ import { usePageTitle } from '../app/usePageTitle';
 export const NOT_FOUND_TITLE = 'No encontramos esta página';
 
 export function NotFound() {
-  usePageTitle({ contentTitle: NOT_FOUND_TITLE });
+  // Sin spec (revisión de SEO del 30-11-2026): el hosting responde 200 a toda ruta, así que la página se saca de los buscadores aquí.
+  usePageTitle({ contentTitle: NOT_FOUND_TITLE, noindex: true });
   return (
     <>
       <h1>{NOT_FOUND_TITLE}</h1>

@@ -36,6 +36,7 @@ Desde el 23-11-2026 no se usa el flujo SDD en APICCA: no se abren specs ni se ex
 - `docs/documentacion/`: artículos de la documentación del sitio (`NN-slug.md`) y su `indice.json`.
 - Dependencias de ejecución del sitio: `firebase`, `h3-js` (4.5.0, solo en `shared/domain/h3cells.ts`), `leaflet`, `react` y `react-dom`.
 - `functions/src/`: Cloud Functions (`api`, `storageSweep`, `amendmentCloser`, `firestoreBackup`); una operación por archivo en `ops/`.
+- Buscadores y vistas previas (Sin spec, revisión de SEO del 30-11-2026): `shared/domain/seo.ts` (origen canónico `https://apicca.com` y descripción del sitio); `src/app/usePageTitle.tsx` pone en cada página el título, la descripción, la dirección canónica y, en las de `NO_INDEX_PAGES` (`src/app/router.tsx`) y la no encontrada, `noindex`; `public/robots.txt`; y `scripts/seo-pages.ts`, que solo en `npm run build` escribe `sitemap.xml` y una página estática por artículo de la documentación (`dist/documentacion/<slug>.html`: el mismo `index.html` con sus metadatos y el texto en `<noscript>`). `index.html` no declara canónica porque responde en toda ruta. Una página nueva se clasifica en `tests/tooling/seo-pages.test.ts`.
 - `firestore.rules`, `storage.rules`, `firestore.indexes.json` (generado con `npm run gen-indexes`).
 - `tests/rules`, `tests/storage`: reglas contra emuladores.
 - `docs/constitution.md`, `docs/specs/`: principios y contratos.
