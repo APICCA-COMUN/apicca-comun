@@ -1,5 +1,5 @@
 // RF-1 (001), RF-8 (016) · 8.1, RF-6 (002) · 6.1, 6.3, RF-3 (003) · 3.2, 3.3, RF-17 (003) · 17.1,
-// RF-13 (019) · 13.1, 13.2, D-T7 (019) · Invitaciones: invitar un correo, ver y copiar el enlace de las pendientes,
+// RF-13 (019) · 13.1, 13.2, D-T7 (019) · Invitaciones: invitar un correo, ver y copiar el enlace recién creado o renovado (las pendientes ya no lo guardan),
 // renovar y anular, con filas como bloques sin viñeta y enlace abreviado.
 import { useMemo, useState, type FormEvent } from 'react';
 import {
@@ -129,13 +129,9 @@ function InvitationItem({
       <span className="facilitation-row__primary">
         {invitation.email} <strong>{INVITATION_STATE_LABELS[state]}</strong>
       </span>{' '}
-      {state === 'pending' ? (
-        invitation.token !== undefined ? (
-          <LinkBox path={`/registro/${invitation.token}`} />
-        ) : (
-          <span>Para compartir de nuevo el enlace, renueva la invitación.</span>
-        )
-      ) : null}{' '}
+      {/* Sin spec (QA de Agy del 29-11-2026): ya no hay invitaciones con el token en claro; de una pendiente solo se guarda el hash,
+          así que el enlace solo se ve al crearla o renovarla. */}
+      {state === 'pending' ? <span>Para compartir de nuevo el enlace, renueva la invitación.</span> : null}{' '}
       <span className="facilitation-row__actions">
         {state !== 'accepted' ? (
           <button type="button" className="block action-secondary" disabled={busy} onClick={onRenew}>

@@ -89,7 +89,7 @@ vi.mock('../data/facilitation', async (importActual) => {
   return {
     ...actual,
     firestoreFacilitationSource: {
-      onInvitations: watch([{ email: 'invitada@ejemplo.org', status: 'pending', issuedAt: issued, expiresAt: expires, token: 'tok-ejemplo' }]),
+      onInvitations: watch([{ email: 'invitada@ejemplo.org', status: 'pending', issuedAt: issued, expiresAt: expires }]),
       onEnrollments: watch([{ id: 'sol1', email: 'solicita@ejemplo.org', name: 'Sol Icita', message: 'Quiero sumarme.', status: 'pending', createdAt: issued }]),
       onAccounts: watch([{ uid: 'u-ana', email: 'ana@ejemplo.org', name: 'Ana', username: 'ana', role: 'member', status: 'active' }]),
     },

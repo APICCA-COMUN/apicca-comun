@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Amendment, ConstitutionState, Section } from '../../shared/domain/constitution';
+import { messageFor } from '../../shared/domain/messages';
 import { SessionProvider, type SessionState } from '../app/session';
 import type { AmendmentsSource } from '../data/constitution/amendments';
 import type { SectionsSource } from '../data/constitution/sections';
@@ -109,6 +110,14 @@ describe('Amendments', () => {
   it('RF-7 (004) · 7.3: sin propuestas abiertas lo dice', async () => {
     setup(member);
     expect(await screen.findByText('No hay propuestas abiertas.')).toBeTruthy();
+  });
+
+  it('RF-9 (004) · Sin spec (QA de Agy del 29-11-2026): con la cuenta suspendida la página no repite el aviso global y solo dice qué no se puede', () => {
+    setup({ status: 'suspended', uid: 'u-ana' });
+    expect(screen.queryByText(messageFor('account-suspended'))).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Propuestas de cambio');
+    expect(screen.getByText('Con la cuenta suspendida no puedes participar en las propuestas de cambio.')).toBeTruthy();
   });
 
   it('RF-9 (004) · 9.4: sin cuenta activa muestra el aviso de las personas inscritas y no lee propuestas', () => {

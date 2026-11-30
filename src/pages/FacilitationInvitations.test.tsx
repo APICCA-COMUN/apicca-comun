@@ -10,7 +10,6 @@ import { blockProblems } from '../testing/expectBlocks';
 
 const row = (email: string, extra: Partial<InvitationRow> = {}): InvitationRow => ({
   email,
-  token: `tok-${email.split('@')[0]}`,
   status: 'pending',
   issuedAt: at('2026-09-01T10:00:00Z'),
   expiresAt: at('2099-01-01T00:00:00Z'),
@@ -60,27 +59,13 @@ describe('FacilitationInvitations', () => {
     expect(await navigator.clipboard.readText()).toBe(url);
   });
 
-  it('RF-1 (001), RF-13 (019) · 13.2: una invitación pendiente deja volver a ver el enlace abreviado y copiar el completo', async () => {
-    const user = userEvent.setup();
+  it('RF-8 (016) · 8.1, RF-13 (019) · 13.2 · Sin spec (QA de Agy del 29-11-2026): una pendiente no muestra enlace (solo se guarda el hash) y dice cómo compartirlo de nuevo', () => {
     setup([row('ana@ejemplo.org')]);
     const item = screen.getByText('ana@ejemplo.org').closest('li')!;
-    expect(item.textContent).toContain('/registro/tok-ana');
-    expect(item.textContent).not.toContain(window.location.origin);
-    await user.click(within(item).getByRole('button', { name: 'Copiar enlace' }));
-    expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/registro/tok-ana`);
-  });
-
-  it('RF-8 (016) · 8.1: una pendiente sin token guardado no muestra enlace y dice cómo compartirlo de nuevo', () => {
-    const { token: _guardado, ...sinToken } = row('nueva@ejemplo.org');
-    setup([sinToken, row('vieja@ejemplo.org')]);
-    const nueva = screen.getByText('nueva@ejemplo.org').closest('li')!;
-    expect(nueva.textContent).toContain('Para compartir de nuevo el enlace, renueva la invitación.');
-    expect(within(nueva).queryByRole('button', { name: 'Copiar enlace' })).toBeNull();
-    expect(within(nueva).getByRole('button', { name: 'Renovar' })).toBeTruthy();
-    // La heredada con token en claro sigue mostrando su enlace.
-    const vieja = screen.getByText('vieja@ejemplo.org').closest('li')!;
-    expect(within(vieja).getByRole('button', { name: 'Copiar enlace' })).toBeTruthy();
-    expect(vieja.textContent).not.toContain('Para compartir de nuevo');
+    expect(item.textContent).toContain('Para compartir de nuevo el enlace, renueva la invitación.');
+    expect(item.textContent).not.toContain('/registro/');
+    expect(within(item).queryByRole('button', { name: 'Copiar enlace' })).toBeNull();
+    expect(within(item).getByRole('button', { name: 'Renovar' })).toBeTruthy();
   });
 
   it('RF-1 (001): no muestra enlace de las vencidas, anuladas ni aceptadas', () => {
@@ -144,7 +129,7 @@ describe('FacilitationInvitations · bloques (002)', () => {
   const kinds = (el: Element) => ['action-primary', 'action-secondary', 'action-destructive'].filter((c) => el.classList.contains(c));
   const isBlock = (el: Element) => el.classList.contains('block');
 
-  it('RF-6 (002) · 6.1, 6.3: «Invitar» es la acción principal; «Renovar», «Anular» y «Copiar enlace» son secundarias (sin confirmación ni motivo en la 001)', () => {
+  it('RF-6 (002) · 6.1, 6.3: «Invitar» es la acción principal; «Renovar» y «Anular» son secundarias (sin confirmación ni motivo en la 001); «Copiar enlace» lo es en el enlace recién creado', () => {
     setup([
       row('ana@ejemplo.org'),
       row('vieja@ejemplo.org', { status: 'accepted' }),
@@ -155,7 +140,7 @@ describe('FacilitationInvitations · bloques (002)', () => {
     expect(isBlock(screen.getByLabelText('Correo'))).toBe(true);
     const item = screen.getByText('ana@ejemplo.org').closest('li')!;
     expect(isBlock(item)).toBe(true);
-    for (const name of ['Renovar', 'Anular', 'Copiar enlace']) {
+    for (const name of ['Renovar', 'Anular']) {
       const button = within(item).getByRole('button', { name });
       expect(isBlock(button)).toBe(true);
       expect(kinds(button)).toEqual(['action-secondary']);

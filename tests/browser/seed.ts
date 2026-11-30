@@ -440,11 +440,10 @@ export const seedFull: BrowserCommand<[], void> = async () => {
         });
         await setDoc(doc(db, `usernames/${account.username}`), { uid: account.uid });
       }
-      // Una invitación pendiente (functions/src/ops/invite.ts). Vence en 2099 para que no pase a «Vencida»
+      // Una invitación pendiente (functions/src/ops/invite.ts; solo guarda el hash del token, Sin spec (QA de Agy del 29-11-2026)). Vence en 2099 para que no pase a «Vencida»
       // con el reloj real y las capturas no cambien.
       await setDoc(doc(db, `invitations/${await emailKey(INVITED_EMAIL)}`), {
         email: INVITED_EMAIL,
-        token: 'invitacion-fija',
         status: 'pending',
         issuedAt: at,
         expiresAt: Timestamp.fromDate(new Date('2099-01-01T00:00:00Z')),

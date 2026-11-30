@@ -248,6 +248,24 @@ main.main--play {
   gap: 8px;
 }
 
+/* Sin spec (QA de Agy del 29-11-2026): con la página fija (escritorio y ventanas de 500 px de alto o más), lo que `App` monta
+   encima del mapa dentro de `main` (el aviso global de cuenta suspendida) le resta su alto al mapa en vez de sumarse a los
+   100dvh de `.play`, que desplazaba la página tanto como midiera el aviso. `main` toma el alto de la ventana y `.play` ocupa
+   lo que queda. Sin aviso, `.play` mide lo mismo que antes. */
+@media (min-width: 900px) and (min-height: 500px) {
+  main.main--play {
+    display: flex;
+    flex-direction: column;
+    block-size: 100dvh;
+  }
+
+  main.main--play > .play {
+    flex: 1 1 auto;
+    block-size: auto;
+    min-block-size: 0;
+  }
+}
+
 /* Teléfono y ventanas angostas: el mapa arriba (el 62 % del alto de la ventana, con un mínimo; ha de ocupar al menos el 60 %),
    la leyenda-control debajo y la columna al final, a todo el ancho; la página se desplaza. */
 @media (max-width: 899.98px) {

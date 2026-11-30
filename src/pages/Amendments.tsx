@@ -20,7 +20,6 @@ import { AmendmentForm, type AmendmentFormValues, type AmendmentSubmitResult } f
 import { ClosedAmendments } from '../components/ClosedAmendments';
 import { DocBlocks } from '../components/DocBlocks';
 import { JoinNotice } from '../components/JoinNotice';
-import { SuspendedNotice } from '../components/SuspendedNotice';
 
 interface Props {
   amendmentsSource?: AmendmentsSource;
@@ -105,7 +104,15 @@ export function Amendments({
   }, [active, amendmentsSource, sectionsSource, settle]);
 
   if (session.status === 'loading') return <p>Cargando…</p>;
-  if (session.status === 'suspended') return <SuspendedNotice />;
+  // Sin spec (QA de Agy del 29-11-2026): el aviso global de cuenta suspendida (`App`) ya da el mensaje; aquí solo se dice qué no se puede.
+  if (session.status === 'suspended') {
+    return (
+      <section className="lot">
+        <h1>Propuestas de cambio</h1>
+        <p>Con la cuenta suspendida no puedes participar en las propuestas de cambio.</p>
+      </section>
+    );
+  }
   if (session.status === 'visitor') {
     return (
       <section className="lot">

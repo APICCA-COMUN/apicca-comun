@@ -7,10 +7,9 @@ import type { EnrollmentDoc } from '../../shared/domain/enrollment';
 import type { InvitationDoc } from '../../shared/domain/invitations';
 import { firebase } from './firebase';
 
+// Sin spec (QA de Agy del 29-11-2026): sin `token`; las invitaciones guardan solo el hash y su enlace se ve al crearlas o renovarlas (RF-8 (016) · 8.1).
 export interface InvitationRow extends InvitationDoc {
   email: string;
-  /** Solo las pendientes anteriores a RF-8 (016) · 8.1 lo conservan: las nuevas guardan solo el hash y su enlace se ve al crearlas o renovarlas. */
-  token?: string;
 }
 
 export interface EnrollmentRow extends EnrollmentDoc {

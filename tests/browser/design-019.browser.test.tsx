@@ -15,7 +15,7 @@
 // - RNF-5 (019): la superficie no anima, con o sin movimiento reducido.
 // El lote de Prototipado (RF-8 (019)), la franja y el panel al lado (RF-7 (019)) y los ejes del Inicio (RF-23 (019))
 // dieron paso al mapa (RF-11 (021) a RF-14 (021)): sus medidas están en map.browser y map-width.browser.
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cdp, commands, page, userEvent } from 'vitest/browser';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -346,26 +346,17 @@ describe('RF-13 (019) · Facilitación', () => {
     }
   });
 
-  it('RF-13 (019) · 13.2, D-T7 (019): a 360 px el enlace de la invitación va abreviado y «Copiar enlace» lo copia entero', async () => {
+  // Sin spec (QA de Agy del 29-11-2026): una invitación pendiente ya no guarda el token en claro, así que su fila no trae el
+  // enlace ni «Copiar enlace»; dice cómo compartirlo de nuevo. El enlace abreviado y su copia (al crear o renovar) los cubre
+  // `FacilitationInvitations.test.tsx`.
+  it('RF-13 (019) · 13.2, D-T7 (019): a 360 px la fila de una invitación pendiente no trae enlace, dice cómo compartirlo de nuevo y no desborda', async () => {
     await at(360);
     await show('/facilitacion/invitaciones', FACILITATOR, [INVITED_EMAIL]);
     const row = [...host!.querySelectorAll<HTMLLIElement>('main ul > li')].find((item) => item.textContent!.includes(INVITED_EMAIL))!;
-    const full = `${location.origin}/registro/invitacion-fija`;
-    expect(row.textContent).not.toContain(full);
+    expect(row.textContent).not.toContain('/registro/');
+    expect(row.textContent).toContain('Para compartir de nuevo el enlace, renueva la invitación.');
+    expect([...row.querySelectorAll('button')].some((button) => button.textContent?.trim() === 'Copiar enlace')).toBe(false);
     expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth + 1);
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    const clipboard = Object.getOwnPropertyDescriptor(Navigator.prototype, 'clipboard');
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
-    try {
-      const copy = [...row.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Copiar enlace')!;
-      await userEvent.click(copy);
-      expect(writeText).toHaveBeenCalledWith(full);
-      const status = await waitFor(() => row.querySelector('[role="status"]'));
-      expect(status.textContent?.trim()).toBe('Enlace copiado.');
-    } finally {
-      delete (navigator as { clipboard?: unknown }).clipboard;
-      if (clipboard !== undefined) Object.defineProperty(Navigator.prototype, 'clipboard', clipboard);
-    }
   });
 });
 

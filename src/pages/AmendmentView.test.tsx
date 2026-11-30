@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Amendment, Objection, Stance } from '../../shared/domain/constitution';
+import { messageFor } from '../../shared/domain/messages';
 import { SessionProvider, type SessionState } from '../app/session';
 import type { AmendmentComment, AmendmentRevision, AmendmentsSource } from '../data/constitution/amendments';
 import { expectBlocks } from '../testing/expectBlocks';
@@ -171,6 +172,14 @@ describe('AmendmentView', () => {
     await screen.findByText('Cambiar principios');
     expect(settle).toHaveBeenCalledWith({ id: 'p1' });
     expect(order.indexOf('settle')).toBeLessThan(order.indexOf('read'));
+  });
+
+  it('RF-9 (004) · Sin spec (QA de Agy del 29-11-2026): con la cuenta suspendida la página no repite el aviso global y solo dice qué no se puede', () => {
+    setup({ status: 'suspended', uid: 'u-ana' });
+    expect(screen.queryByText(messageFor('account-suspended'))).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Propuesta de cambio');
+    expect(screen.getByText('Con la cuenta suspendida no puedes participar en esta propuesta.')).toBeTruthy();
   });
 
   it('RF-9 (004) · 9.4: sin cuenta activa, solo el aviso y ningún contenido', () => {

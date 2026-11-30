@@ -21,7 +21,6 @@ import { DeliberationList, type DeliberationComment } from '../components/Delibe
 import { DocBlocks } from '../components/DocBlocks';
 import { JoinNotice } from '../components/JoinNotice';
 import { StanceBar } from '../components/StanceBar';
-import { SuspendedNotice } from '../components/SuspendedNotice';
 
 interface Props {
   id: string;
@@ -99,7 +98,15 @@ export function AmendmentView({ id, source = firestoreAmendmentsSource, client =
   }, [active, moderates, uid, id, source, settle]);
 
   if (session.status === 'loading') return <p>Cargando…</p>;
-  if (session.status === 'suspended') return <SuspendedNotice />;
+  // Sin spec (QA de Agy del 29-11-2026): el aviso global de cuenta suspendida (`App`) ya da el mensaje; aquí solo se dice qué no se puede.
+  if (session.status === 'suspended') {
+    return (
+      <section className="lot">
+        <h1>Propuesta de cambio</h1>
+        <p>Con la cuenta suspendida no puedes participar en esta propuesta.</p>
+      </section>
+    );
+  }
   if (session.status === 'visitor') {
     return (
       <section className="lot">

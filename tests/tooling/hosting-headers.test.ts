@@ -104,6 +104,12 @@ describe('hosting-headers · Firebase Hosting', () => {
     for (const feature of ['geolocation', 'camera', 'microphone']) expect(policy, feature).toContain(`${feature}=()`);
   });
 
+  // Sin spec (análisis de seguridad del 29-11-2026): en el dominio propio, Firebase manda HSTS sin includeSubDomains.
+  // Sin preload a propósito: la lista de precarga de los navegadores tarda meses en deshacerse.
+  it('RF-6 (016): cada respuesta lleva HSTS de un año con includeSubDomains y sin preload', () => {
+    expect(header('Strict-Transport-Security')).toBe('max-age=31556926; includeSubDomains');
+  });
+
   // Firebase compara los encabezados con la ruta pedida, no con el archivo servido: `/foro` recibe index.html por la
   // reescritura, pero no la regla de `/index.html`. Las rutas del sitio no llevan punto; los archivos, sí.
   const cacheOf = (path: string): string[] =>

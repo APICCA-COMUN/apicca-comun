@@ -54,6 +54,15 @@ const ADDED: Record<string, AccessibleName[]> = {
   '/facilitacion/invitaciones · visitante': [{ role: 'link', name: 'Entrar' }], // RF-9 (024) · 9.1
   '/facilitacion/solicitudes · visitante': [{ role: 'link', name: 'Entrar' }], // RF-9 (024) · 9.1
   '/facilitacion/cuentas · visitante': [{ role: 'link', name: 'Entrar' }], // RF-9 (024) · 9.1
+  // Sin spec (QA de Agy del 29-11-2026): el historial de un Ápice enlaza de vuelta a su ficha.
+  '/apices/ejemplo/historial · facilitador': [{ role: 'link', name: 'Volver al Ápice' }],
+};
+/**
+ * Sin spec (QA de Agy del 29-11-2026): las invitaciones pendientes ya no guardan el token en claro, así que su fila no trae
+ * «Copiar enlace»; el enlace solo se ve al crear o renovar.
+ */
+const REMOVED: Record<string, AccessibleName[]> = {
+  '/facilitacion/invitaciones · facilitador': [{ role: 'button', name: 'Copiar enlace' }],
 };
 /** Nombres que la 008 sustituye por los del lienzo en `/entrar` (RF-7 (008) · 7.5, 7.6, D-10 (008)). */
 const RENAMED: Record<string, string> = { 'Correo electrónico': 'Correo', '¿Olvidaste tu contraseña?': 'Olvidé mi contraseña' };
@@ -78,7 +87,9 @@ const expectedNames = (path: string, who: string): AccessibleName[] | undefined 
   const base = baseline[path]?.[who];
   if (base === undefined) return base;
   const added = ADDED[`${path} · ${who}`] ?? [];
-  return withRenames([...base, ...added], path).sort((a, b) => a.role.localeCompare(b.role, 'es') || a.name.localeCompare(b.name, 'es'));
+  const removed = REMOVED[`${path} · ${who}`] ?? [];
+  const kept = base.filter((entry) => !removed.some((gone) => gone.role === entry.role && gone.name === entry.name));
+  return withRenames([...kept, ...added], path).sort((a, b) => a.role.localeCompare(b.role, 'es') || a.name.localeCompare(b.name, 'es'));
 };
 
 /** Algunas piezas (el mapa tras una redirección) se pintan tarde: espera a que el conjunto no cambie. */

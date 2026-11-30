@@ -108,6 +108,12 @@ describe('ApiceHistory · lista', () => {
     expect(within(rows[2]!).getByText(/2026/)).toBeTruthy();
   });
 
+  it('RF-12 (001) · Sin spec (QA de Agy del 29-11-2026): la lista va sin viñetas y hay un enlace para volver a la ficha del Ápice', () => {
+    setup(fakeHistory({ head: head(), versions: three() }));
+    expect(screen.getByRole('list', { name: 'Versiones' }).classList.contains('lot-list')).toBe(true);
+    expect(screen.getByRole('link', { name: 'Volver al Ápice' }).getAttribute('href')).toBe('/apices/a1');
+  });
+
   it('RF-12 (001): una versión restaurada dice de cuál viene', () => {
     const versions = [...three(), version(4, 'ana', { kind: 'restore', restoredFromN: 1 })];
     setup(fakeHistory({ head: head({ version: 4 }), versions }));
@@ -169,6 +175,32 @@ describe('ApiceHistory · restaurar', () => {
     });
     expect(items()).toHaveLength(4);
     expect(within(items()[0]!).getByText(/restaurada de la versión 1/i)).toBeTruthy();
+  });
+
+  it('RF-2 (016) · Sin spec (QA de Agy del 29-11-2026): quien no es autora ni Facilitación lee que la ubicación vigente no cambia, enlazado a cada «Restaurar»', () => {
+    setup(fakeHistory({ head: head(), versions: three() }));
+    const note = screen.getByText('Restaurar recupera el contenido de esta versión; la ubicación vigente no cambia.');
+    const buttons = screen.getAllByRole('button', { name: 'Restaurar' });
+    expect(buttons).toHaveLength(2);
+    for (const button of buttons) expect(button.getAttribute('aria-describedby')).toBe(note.id);
+  });
+
+  it('RF-2 (016) · Sin spec (QA de Agy del 29-11-2026): la autora y Facilitación no ven la nota', () => {
+    const { unmount } = render(
+      <SessionProvider initial={{ status: 'person', uid: 'u-ana', role: 'member', username: 'ana' }}>
+        <ApiceHistory id="a1" source={fakeHistory({ head: head(), versions: three() }).source} client={fakeClient({}).client} />
+      </SessionProvider>,
+    );
+    expect(screen.queryByText(/la ubicación vigente no cambia/)).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Restaurar' })[0]!.getAttribute('aria-describedby')).toBeNull();
+    unmount();
+    setup(fakeHistory({ head: head(), versions: three() }), {}, { status: 'person', uid: 'u-fac', role: 'facilitator', username: 'fac' });
+    expect(screen.queryByText(/la ubicación vigente no cambia/)).toBeNull();
+  });
+
+  it('RF-2 (016) · Sin spec (QA de Agy del 29-11-2026): sin nada que restaurar no hay nota', () => {
+    setup(fakeHistory({ head: head({ version: 1 }), versions: [version(1, 'ana')] }));
+    expect(screen.queryByText(/la ubicación vigente no cambia/)).toBeNull();
   });
 
   it('RF-12 (001): la versión vigente no ofrece restaurar', () => {

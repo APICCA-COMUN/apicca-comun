@@ -4,9 +4,13 @@
 // RF-18 (019) · 18.1, D-T12 (019) · Historial de un ápice: versiones de la más reciente a la más antigua con quién y cuándo, y
 // restaurar una versión anterior como versión nueva (con manejo de conflicto y de ápice archivado; «Restaurar» es secundaria).
 // El título de la página es h1 en todos los estados.
-import { useEffect, useMemo, useState } from 'react';
-import { canEdit, canSeeHistory, type ApiceViewer } from '../../shared/domain/access';
+// Sin spec (QA de Agy del 29-11-2026): la lista de versiones va sin viñetas (`lot-list`), con «Volver al Ápice» bajo el título, y
+// quien puede restaurar pero no fijar la ubicación (ni autora ni Facilitación) lee una nota, enlazada a cada «Restaurar», de que
+// la ubicación vigente no cambia (el servidor la conserva en ese caso: `restoreVersion.ts`).
+import { useEffect, useId, useMemo, useState } from 'react';
+import { canEdit, canSeeHistory, canSetLocation, type ApiceViewer } from '../../shared/domain/access';
 import { formatLongDateTime } from '../../shared/domain/dates';
+import { Link } from '../app/router';
 import { useSession, type PersonSession } from '../app/session';
 import { usePageTitle } from '../app/usePageTitle';
 import { SignInLink } from '../components/SignInLink';
@@ -60,10 +64,15 @@ function History({ id, source, client, session }: Required<Props> & { session: P
       </section>
     );
   }
-  return <Versions id={id} head={head} source={source} client={client} canRestore={canEdit(viewer, head)} />;
+  const canRestore = canEdit(viewer, head);
+  return <Versions id={id} head={head} source={source} client={client} canRestore={canRestore} keepsLocation={canRestore && !canSetLocation(viewer, head)} />;
 }
 
-function Versions({ id, head, source, client, canRestore }: { id: string; head: ApiceHead; source: HistorySource; client: OpClient<ApiOps>; canRestore: boolean }) {
+/** Sin spec (QA de Agy del 29-11-2026): lo que el servidor hace al restaurar cuando quien restaura no es la autora ni Facilitación. */
+const KEEPS_LOCATION_NOTE = 'Restaurar recupera el contenido de esta versión; la ubicación vigente no cambia.';
+
+function Versions({ id, head, source, client, canRestore, keepsLocation }: { id: string; head: ApiceHead; source: HistorySource; client: OpClient<ApiOps>; canRestore: boolean; keepsLocation: boolean }) {
+  const noteId = useId();
   const [rows, setRows] = useState<VersionRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -89,22 +98,30 @@ function Versions({ id, head, source, client, canRestore }: { id: string; head: 
     }
   };
 
+  // La nota solo sale si hay algo que restaurar; los botones «Restaurar» la tienen como descripción (aria-describedby).
+  const hasRestorable = canRestore && sorted.some((row) => row.n !== head.version);
+  const noteFor = keepsLocation && hasRestorable ? { 'aria-describedby': noteId } : {};
+
   return (
     <section className="lot">
       <h1>Historial</h1>
+      <p>
+        <Link href={`/apices/${id}`} className="c-enlace">Volver al Ápice</Link>
+      </p>
       {head.isArchived ? <p>Este ápice está archivado: no se pueden restaurar versiones.</p> : null}
+      {keepsLocation && hasRestorable ? <p id={noteId}>{KEEPS_LOCATION_NOTE}</p> : null}
       {notice === null ? null : <p role="status" className="block">{notice}</p>}
       {error === null ? null : <p role="alert" className="block">{error}</p>}
       {conflict === null ? null : (
         <p role="alert" className="block">
           Alguien guardó otra versión mientras tanto; no se restauró nada.{' '}
-          <button type="button" className="block action-secondary" disabled={busy} onClick={() => void restore(conflict.n, conflict.currentVersion)}>
+          <button type="button" className="block action-secondary" disabled={busy} {...noteFor} onClick={() => void restore(conflict.n, conflict.currentVersion)}>
             Restaurar sobre la versión vigente
           </button>
         </p>
       )}
       {failed ? <p role="alert" className="block">No se pudo leer el historial.</p> : null}
-      <ul aria-label="Versiones">
+      <ul className="lot-list" aria-label="Versiones">
         {sorted.map((row) => (
           <li key={row.n} className="block">
             <strong>Versión {row.n}</strong> · {row.kind === 'restore' ? `Restaurada de la versión ${row.restoredFromN ?? '?'}` : KIND_LABELS[row.kind]} ·{' '}
@@ -112,7 +129,7 @@ function Versions({ id, head, source, client, canRestore }: { id: string; head: 
             {canRestore && row.n !== head.version ? (
               <>
                 {' '}
-                <button type="button" className="block action-secondary" disabled={busy} onClick={() => void restore(row.n, head.version)}>
+                <button type="button" className="block action-secondary" disabled={busy} {...noteFor} onClick={() => void restore(row.n, head.version)}>
                   Restaurar
                 </button>
               </>
