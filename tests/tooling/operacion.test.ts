@@ -67,7 +67,8 @@ describe.skipIf(!internalDocs)('operación · documentos', () => {
     expect(header).toBeGreaterThanOrEqual(0);
     const rows = lines.slice(header + 2).filter((line) => line.startsWith('|'));
     expect(rows.length).toBeGreaterThan(0);
-    for (const row of rows) expect(row).toMatch(/^\| \d{4}-\d{2}-\d{2} \| `[0-9a-f]{7}` \| /);
+    // Sin spec (29-11-2026): una fila puede nombrar varios commits publicados juntos («`809c3c8`, `f3f5437`»).
+    for (const row of rows) expect(row).toMatch(/^\| \d{4}-\d{2}-\d{2} \| `[0-9a-f]{7}`(?:, `[0-9a-f]{7}`)* \| /);
   });
 
   it('RF-6 (013) · 6.2: las partes registradas son objetivos válidos de `--only`', () => {

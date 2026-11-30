@@ -1,10 +1,13 @@
 // RF-4 (001), RF-2 (002), RF-6 (002), RF-13 (003) · 13.1, D-T19 (003), RF-3 (020) · /solicitar: solicitud pública de inscripción. La confirmación es siempre la misma (RF-4 (001))
-// y, si el envío falla, se conserva lo escrito.
+// y, si el envío falla, se conserva lo escrito. Sin spec (decisión del 29-11-2026): el envío pasa por App Check con reCAPTCHA
+// Enterprise (`src/data/appCheck.ts`), así que el texto de tratamiento de datos lo dice (versión 2026-11-29) y el formulario
+// lleva el aviso de reCAPTCHA (`RecaptchaNotice`).
 import { useState, type FormEvent } from 'react';
 import { LIMITS, countCodePoints } from '../../shared/domain';
 import { PRIVACY_TEXT_VERSION } from '../../shared/domain/enrollment';
 import { messageFor } from '../../shared/domain/messages';
 import { usePageTitle } from '../app/usePageTitle';
+import { RecaptchaNotice } from '../components/RecaptchaNotice';
 import { api, ApiClientError, type ApiOps } from '../data/api';
 import './RequestPage.css';
 
@@ -79,12 +82,15 @@ export function RequestPage({ ops = realRequestOps }: { ops?: RequestOps }) {
         </div>
         <label>
           <input className="choice" type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
-          Acepto que APICCA trate mis datos (correo, nombre y mensaje) para responder esta solicitud. Versión del texto: {PRIVACY_TEXT_VERSION}.
+          Acepto que APICCA trate mis datos (correo, nombre y mensaje) para responder esta solicitud. Al enviarla, el
+          sitio usa reCAPTCHA de Google contra el abuso, que recibe datos del navegador y del dispositivo. Versión del texto:{' '}
+          {PRIVACY_TEXT_VERSION}.
         </label>
         {error !== null && <p role="alert" className="block">{error}</p>}
         <button type="submit" className="block action-primary" disabled={busy}>
           Enviar solicitud
         </button>
+        <RecaptchaNotice />
       </form>
     </div>
   );

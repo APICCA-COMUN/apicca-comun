@@ -14,6 +14,10 @@ import { timestampFrom } from './testing/factories';
 const valid = { email: ' Ana@X.org ', name: 'Ana', message: 'Hola', accepted: true };
 
 describe('shared/domain/enrollment', () => {
+  it('RF-4 (001), Sin spec (decisión del 29-11-2026): el texto de tratamiento de datos va en la versión 2026-11-29, la que nombra reCAPTCHA', () => {
+    expect(PRIVACY_TEXT_VERSION).toBe('2026-11-29');
+  });
+
   it('RF-4 (001): una solicitud válida se normaliza', () => {
     expect(PRIVACY_TEXT_VERSION).toMatch(/\S/);
     expect(validateEnrollmentRequest(valid)).toEqual({

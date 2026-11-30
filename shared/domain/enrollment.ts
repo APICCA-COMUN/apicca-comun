@@ -4,8 +4,11 @@ import { LIMITS, countCodePoints, isBlank, normalizeEmail } from './limits';
 import { compareTimestamps, compareTimestampsDescending, type TimestampLike } from './order';
 import { invalid, valid, type Validation } from './result';
 
-/** Versión del texto de tratamiento de datos que se acepta; sube al cambiar el texto. */
-export const PRIVACY_TEXT_VERSION = '2026-10-07';
+/**
+ * Versión del texto de tratamiento de datos que se acepta; sube al cambiar el texto. Sin spec (decisión del 29-11-2026): la
+ * 2026-11-29 suma que el envío pasa por reCAPTCHA de Google (App Check); antes era la 2026-10-07.
+ */
+export const PRIVACY_TEXT_VERSION = '2026-11-29';
 
 /** Días que una solicitud pendiente espera antes de caducar (RF-8 (016) · 8.3, D-T12 (016)). */
 export const ENROLLMENT_TTL_DAYS = 30;

@@ -56,6 +56,40 @@ describe('hosting-headers · Firebase Hosting', () => {
     expect(directive('img-src')).toEqual(expect.arrayContaining(["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org']));
   });
 
+  // Sin spec (decisión del 29-11-2026): App Check con reCAPTCHA Enterprise (`src/data/appCheck.ts`), contra RNF-3 (002) y
+  // D-T16 (001). Se fijan las listas exactas: los orígenes de reCAPTCHA son los de la guía de CSP de reCAPTCHA de Google, y
+  // App Check suma solo su API de intercambio de tokens. Nada más de Google entra por estas directivas.
+  it('RF-6 (016) · 6.1, Sin spec (decisión del 29-11-2026): script-src solo admite el sitio, el script del tema y reCAPTCHA', () => {
+    expect(directive('script-src')).toEqual([
+      "'self'",
+      "'sha256-hTLXz9hZtXKxQa66xoV6QOS1gamC/ESgBcSc5yHTDWM='",
+      'https://www.google.com/recaptcha/',
+      'https://www.gstatic.com/recaptcha/',
+    ]);
+  });
+
+  it('RF-6 (016) · 6.1, Sin spec (decisión del 29-11-2026): frame-src solo admite el authDomain y los marcos de reCAPTCHA', () => {
+    expect(directive('frame-src')).toEqual([
+      'https://apicca-com.firebaseapp.com',
+      'https://www.google.com/recaptcha/',
+      'https://recaptcha.google.com/recaptcha/',
+    ]);
+  });
+
+  it('RF-6 (016) · 6.1, Sin spec (decisión del 29-11-2026): connect-src es Firebase, App Check y reCAPTCHA, y nada más', () => {
+    expect(directive('connect-src')).toEqual([
+      "'self'",
+      'https://firestore.googleapis.com',
+      'https://identitytoolkit.googleapis.com',
+      'https://securetoken.googleapis.com',
+      'https://www.googleapis.com',
+      'https://firebasestorage.googleapis.com',
+      'https://us-central1-apicca-com.cloudfunctions.net',
+      'https://content-firebaseappcheck.googleapis.com',
+      'https://www.google.com/recaptcha/',
+    ]);
+  });
+
   it('RF-6 (016) · 6.2: cada respuesta lleva X-Content-Type-Options: nosniff', () => {
     expect(header('X-Content-Type-Options')).toBe('nosniff');
   });

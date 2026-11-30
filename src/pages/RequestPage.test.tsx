@@ -15,6 +15,24 @@ async function fill(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('RequestPage', () => {
+  // Sin spec (decisión del 29-11-2026): App Check con reCAPTCHA Enterprise; los términos de reCAPTCHA piden el aviso si se oculta la insignia.
+  it('RF-4 (001), Sin spec (decisión del 29-11-2026): el texto de tratamiento de datos nombra reCAPTCHA y su versión es la 2026-11-29', () => {
+    render(<RequestPage ops={ops()} />);
+    const consent = screen.getByRole('checkbox').closest('label')?.textContent ?? '';
+    expect(consent).toMatch(/reCAPTCHA de Google/);
+    expect(consent).toMatch(/Versión del texto: 2026-11-29\.$/);
+  });
+
+  it('RF-4 (001), Sin spec (decisión del 29-11-2026): el formulario lleva el aviso de reCAPTCHA con los enlaces de Google', () => {
+    render(<RequestPage ops={ops()} />);
+    const form = screen.getByRole('button', { name: 'Enviar solicitud' }).closest('form')!;
+    expect(form.textContent).toContain(
+      'Este sitio está protegido por reCAPTCHA. Se aplican la Política de privacidad y las Condiciones del servicio de Google.',
+    );
+    expect(screen.getByRole('link', { name: 'Política de privacidad' }).getAttribute('href')).toBe('https://policies.google.com/privacy');
+    expect(screen.getByRole('link', { name: 'Condiciones del servicio' }).getAttribute('href')).toBe('https://policies.google.com/terms');
+  });
+
   it('RF-4 (001): no deja enviar sin la casilla de tratamiento de datos', async () => {
     const o = ops();
     const user = userEvent.setup();

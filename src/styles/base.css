@@ -146,3 +146,17 @@ a {
     outline-color: Highlight;
   }
 }
+
+/* Sin spec (decisión del 29-11-2026): App Check con reCAPTCHA Enterprise (`src/data/appCheck.ts`). La insignia flotante de
+   reCAPTCHA se oculta, como admiten sus términos si el sitio lo dice en texto: el aviso va en /solicitar y /entrar
+   (`RecaptchaNotice`). */
+.grecaptcha-badge {
+  visibility: hidden;
+}
+
+.recaptcha-notice {
+  margin: 0;
+  color: var(--text-muted);
+  /* Un párrafo mide al menos 16 px (RF-5 (002) · 5.5), también dentro de la ayuda de /entrar, que va en tamaño meta. */
+  font-size: var(--type-body-size);
+}

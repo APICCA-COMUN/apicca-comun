@@ -32,6 +32,16 @@ async function fill(email: string, password: string) {
 }
 
 describe('/entrar', () => {
+  // Sin spec (decisión del 29-11-2026): App Check con reCAPTCHA Enterprise; los términos de reCAPTCHA piden el aviso si se oculta la insignia.
+  it('RF-3 (001), Sin spec (decisión del 29-11-2026): la página lleva el aviso de reCAPTCHA con los enlaces de Google', () => {
+    renderLogin();
+    expect(screen.getByText(/^Este sitio está protegido por reCAPTCHA\./).textContent).toBe(
+      'Este sitio está protegido por reCAPTCHA. Se aplican la Política de privacidad y las Condiciones del servicio de Google.',
+    );
+    expect(screen.getByRole('link', { name: 'Política de privacidad' }).getAttribute('href')).toBe('https://policies.google.com/privacy');
+    expect(screen.getByRole('link', { name: 'Condiciones del servicio' }).getAttribute('href')).toBe('https://policies.google.com/terms');
+  });
+
   it('RF-3 (001): con correo y contraseña correctos pide entrar a Auth', async () => {
     const auth = renderLogin();
     await fill(' ana@ejemplo.org ', 'una-clave-larga');

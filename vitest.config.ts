@@ -62,6 +62,9 @@ export default defineConfig({
         extends: true,
         // El marco de pruebas sirve la tesela local de `VITE_TILE_URL` (D-T13 (002)).
         plugins: [testTiles()],
+        // Sin spec (decisión del 29-11-2026): `src/data/appCheck.ts` importa `firebase/app-check` de forma diferida. Si Vite
+        // lo descubre a mitad de la tanda, reoptimiza, recarga y deja dos copias de React («Invalid hook call»).
+        optimizeDeps: { include: ['firebase/app-check'] },
         test: {
           name: 'browser',
           include: ['tests/browser/**/*.browser.test.tsx'],

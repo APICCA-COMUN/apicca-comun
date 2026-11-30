@@ -3,11 +3,14 @@
 // RF-6 (002) · 6.1, 6.3: campos, avisos y envío como bloques; «Crear mi acceso» es la acción principal.
 // Ante cualquier error del servidor conserva lo escrito mientras la página siga abierta.
 // RF-6 (017): inicia sesión con el servicio de autenticación de `src/data/`, como Entrar.
+// Sin spec (decisión del 29-11-2026): al abrir la página se llama a `api` (`inspectInvitation`), que carga reCAPTCHA para App Check;
+// por eso lleva el aviso (`RecaptchaNotice`), como `/solicitar` y `/entrar`.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { messageFor } from '../../shared/domain/messages';
 import { isSignedIn, useSession } from '../app/session';
 import { Link, navigate } from '../app/router';
 import { usePageTitle } from '../app/usePageTitle';
+import { RecaptchaNotice } from '../components/RecaptchaNotice';
 import { SignedInNotice } from '../components/SignedInNotice';
 import { api, ApiClientError, type ApiOps } from '../data/api';
 import { useAuthService } from '../data/authService';
@@ -163,6 +166,7 @@ export function RegisterPage({ token, ops = realRegisterOps }: { token: string; 
           </button>
         </form>
       )}
+      <RecaptchaNotice />
     </div>
   );
 }

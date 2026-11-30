@@ -38,9 +38,18 @@ const isMapPath = (path: string): boolean => isMapPage(matchRoute(path).page);
 const PATHS = GENERATE ? ALL_PATHS : ALL_PATHS.filter((path) => path in baseline && !isMapPath(path));
 const compared = (path: string, who: string): boolean => GENERATE || !(path === '/entrar' && who === 'facilitador');
 
+/** Enlaces del aviso de reCAPTCHA en `/entrar`, `/solicitar` y `/registro` (Sin spec, decisión del 29-11-2026: App Check). */
+const RECAPTCHA_LINKS: AccessibleName[] = [
+  { role: 'link', name: 'Política de privacidad' },
+  { role: 'link', name: 'Condiciones del servicio' },
+];
+
 /** Sin sesión, `/entrar` enlaza a «Solicitar inscripción» (RF-13 (003) · 13.3) y suma «Mostrar contraseña» (RF-5 (005)). */
 const ADDED: Record<string, AccessibleName[]> = {
-  '/entrar · visitante': [{ role: 'link', name: 'Pide tu inscripción' }, { role: 'button', name: 'Mostrar contraseña' }],
+  '/entrar · visitante': [{ role: 'link', name: 'Pide tu inscripción' }, { role: 'button', name: 'Mostrar contraseña' }, ...RECAPTCHA_LINKS],
+  '/solicitar · visitante': RECAPTCHA_LINKS,
+  '/solicitar · facilitador': RECAPTCHA_LINKS,
+  '/registro/ejemplo · visitante': RECAPTCHA_LINKS,
   // Sin sesión, Facilitación ofrece «Entrar» dentro de `<main>` (RF-9 (024) · 9.1).
   '/facilitacion/invitaciones · visitante': [{ role: 'link', name: 'Entrar' }], // RF-9 (024) · 9.1
   '/facilitacion/solicitudes · visitante': [{ role: 'link', name: 'Entrar' }], // RF-9 (024) · 9.1
@@ -50,9 +59,18 @@ const ADDED: Record<string, AccessibleName[]> = {
 const RENAMED: Record<string, string> = { 'Correo electrónico': 'Correo', '¿Olvidaste tu contraseña?': 'Olvidé mi contraseña' };
 /** RF-17 (019) · 17.1, 17.2, D-T11 (019): en toda ruta, «Estado» se llama «Etapa» y las etapas van con mayúscula inicial. */
 const STAGE_RENAMED: Record<string, string> = { Estado: 'Etapa', idea: 'Idea', prototipo: 'Prototipo', 'en marcha': 'En marcha' };
+/**
+ * Sin spec (decisión del 29-11-2026): el texto de tratamiento de datos de `/solicitar` nombra reCAPTCHA y pasa a la versión
+ * 2026-11-29 (`PRIVACY_TEXT_VERSION`).
+ */
+const CONSENT_RENAMED: Record<string, string> = {
+  'Acepto que APICCA trate mis datos (correo, nombre y mensaje) para responder esta solicitud. Versión del texto: 2026-10-07.':
+    'Acepto que APICCA trate mis datos (correo, nombre y mensaje) para responder esta solicitud. Al enviarla, el sitio usa reCAPTCHA de Google contra el abuso, que recibe datos del navegador y del dispositivo. Versión del texto: 2026-11-29.',
+};
 const withRenames = (names: AccessibleName[], path: string): AccessibleName[] =>
   names.map((entry) => {
-    const name = path === '/entrar' ? (RENAMED[entry.name] ?? entry.name) : entry.name;
+    const name =
+      path === '/entrar' ? (RENAMED[entry.name] ?? entry.name) : path === '/solicitar' ? (CONSENT_RENAMED[entry.name] ?? entry.name) : entry.name;
     return { ...entry, name: STAGE_RENAMED[name] ?? name };
   });
 

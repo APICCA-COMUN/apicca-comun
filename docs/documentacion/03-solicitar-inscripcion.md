@@ -20,6 +20,10 @@ Del otro lado, la facilitación revisa las solicitudes y puede:
 
 El sitio no promete un plazo de respuesta. Para frenar los envíos masivos, limita cuántos se pueden hacer desde un mismo origen en una hora.
 
+## reCAPTCHA
+
+Al enviar la solicitud, el sitio usa reCAPTCHA de Google contra el abuso, y Google recibe datos del navegador y del dispositivo. El texto de tratamiento de datos que aceptas lo dice. El aviso de reCAPTCHA, con los enlaces a la Política de privacidad y a las Condiciones del servicio de Google, está al pie del formulario y en la página de [entrada](/entrar). Mientras solo miras el mapa, el sitio no carga reCAPTCHA.
+
 ## Cuando te llega la invitación
 
 El enlace de invitación vence a los 30 días de creado o renovado. Si venció, pide que te lo renueven. Los pasos para crear tu acceso están en [Cómo entrar](/documentacion/como-entrar).

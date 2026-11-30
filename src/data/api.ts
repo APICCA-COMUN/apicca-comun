@@ -1,11 +1,13 @@
 // RNF-1 (001) · Cliente tipado de la callable `api` (D-T2 (001)). Los errores tipificados
 // del servidor llegan como `ApiClientError` con su mensaje en español (RNF-5 (001)).
 // RF-27 (021) · 27.1, D-T5 (021): salieron la callable `media` y las operaciones de imagen, propuestas y referencias.
+// Sin spec (decisión del 29-11-2026): antes de cada llamada a `api` se asegura App Check (`ensureAppCheck`, perezoso).
 import { httpsCallable } from 'firebase/functions';
 import type { ApiceContent, ApiceStatus, Axis, Visibility } from '../../shared/domain/apice';
 import type { AmendmentKind } from '../../shared/domain/constitution';
 import type { Precision } from '../../shared/domain/location';
 import { isErrorCode, messageFor, type ErrorCode } from '../../shared/domain/messages';
+import { ensureAppCheck } from './appCheck';
 import { firebase } from './firebase';
 
 /** Error tipificado del servidor: `code` es de `messages.ts` y `message` está en español. */
@@ -35,10 +37,14 @@ function typedCode(error: unknown): ErrorCode | undefined {
   return typeof details?.code === 'string' && isErrorCode(details.code) ? details.code : undefined;
 }
 
-/** `getCallable` se llama en cada invocación: crear el cliente no inicia Firebase. */
-export function createOpClient<Ops extends OpMap>(getCallable: () => Callable): OpClient<Ops> {
+/**
+ * `getCallable` se llama en cada invocación: crear el cliente no inicia Firebase. `before` corre antes de cada llamada y no
+ * debe rechazar (Sin spec, decisión del 29-11-2026: `ensureAppCheck`).
+ */
+export function createOpClient<Ops extends OpMap>(getCallable: () => Callable, before: () => Promise<void> = () => Promise.resolve()): OpClient<Ops> {
   return {
     async call(op, payload) {
+      await before();
       try {
         return (await getCallable()({ ...payload, op })).data as never;
       } catch (error) {
@@ -183,4 +189,4 @@ export interface AmendmentCurrent {
   motive: string;
 }
 
-export const api = createOpClient<ApiOps>(() => httpsCallable(firebase().functions, 'api') as Callable);
+export const api = createOpClient<ApiOps>(() => httpsCallable(firebase().functions, 'api') as Callable, ensureAppCheck);

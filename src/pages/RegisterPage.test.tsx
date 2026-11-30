@@ -257,3 +257,16 @@ describe('RegisterPage · acceso a Auth', () => {
     expect(source).not.toMatch(/from 'firebase\/auth'/);
   });
 });
+
+// Sin spec (decisión del 29-11-2026): al abrir la página se llama a `api`, que carga reCAPTCHA para App Check.
+describe('RegisterPage · aviso de reCAPTCHA', () => {
+  it('RF-2 (001), Sin spec (decisión del 29-11-2026): la página lleva el aviso de reCAPTCHA con los enlaces de Google', async () => {
+    render(<RegisterPage token="tok" ops={ops()} />);
+    await screen.findByRole('button', { name: 'Crear mi acceso' });
+    expect(document.body.textContent).toContain(
+      'Este sitio está protegido por reCAPTCHA. Se aplican la Política de privacidad y las Condiciones del servicio de Google.',
+    );
+    expect(screen.getByRole('link', { name: 'Política de privacidad' }).getAttribute('href')).toBe('https://policies.google.com/privacy');
+    expect(screen.getByRole('link', { name: 'Condiciones del servicio' }).getAttribute('href')).toBe('https://policies.google.com/terms');
+  });
+});
