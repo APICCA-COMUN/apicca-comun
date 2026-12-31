@@ -24,7 +24,7 @@
     "verify:par": "npm run check && npm test && npm run test:emu:par && npm run test:browser:par && npm run rf-coverage"
   },
   "dependencies": {
-    "firebase": "^13.4.0",
+    "firebase": "^13.5.1",
     "h3-js": "4.5.0",
     "leaflet": "^1.9.4",
     "react": "^19.2.8",
